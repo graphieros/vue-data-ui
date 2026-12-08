@@ -1,27 +1,27 @@
 {
-    "name": "manual-testing",
-    "version": "0.0.0",
-    "private": true,
-    "type": "module",
-    "engines": {
-        "node": "^20.19.0 || >=22.12.0"
-    },
-    "scripts": {
-        "dev:ui": "vite",
-        "dev:api": "node backend/server.js",
-        "dev": "node add-dev-dep.cjs && pnpm install && run-p dev:ui dev:api",
-        "stop": "node backend/stop-ports.js"
-    },
-    "dependencies": {
-        "vue": "^3.5.45",
-        "vue-router": "^5.0.6"
-    },
-    "devDependencies": {
-        "@vitejs/plugin-vue": "^6.0.11",
-        "npm-run-all2": "^8.0.4",
-        "vite": "8.3.8",
-        "vite-plugin-vue-devtools": "^8.2.1",
-        "vue-data-ui": "file:../../vue-data-ui"
-    },
-    "packageManager": "pnpm@12.15.0"
+  "name": "manual-testing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev:ui": "vite",
+    "dev:api": "node backend/server.js",
+    "dev": "node add-dev-dep.cjs && pnpm install && run-p dev:ui dev:api",
+    "stop": "node backend/stop-ports.js"
+  },
+  "dependencies": {
+    "vue": "^3.5.47",
+    "vue-router": "^5.6.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "npm-run-all2": "^8.0.4",
+    "vite": "8.3.8",
+    "vite-plugin-vue-devtools": "^8.2.1",
+    "vue-data-ui": "file:../../vue-data-ui"
+  },
+  "packageManager": "pnpm@12.15.0"
 }
