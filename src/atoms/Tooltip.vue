@@ -113,6 +113,7 @@ const cbRectSnapshot = shallowRef(null);
 const cbScaleSnapshot = shallowRef({ scaleX: 1, scaleY: 1 });
 const chartRectSnapshot = shallowRef(null);
 const tooltipRectSnapshot = shallowRef(null);
+const viewportSnapshot = shallowRef(null);
 
 // Refresh only when geometry is invalidated, independently of pointer animation.
 function snapshotGeometry() {
@@ -120,15 +121,24 @@ function snapshotGeometry() {
     containingBlock.value = cb;
     tooltipRectSnapshot.value = tooltip.value?.getBoundingClientRect() || null;
     chartRectSnapshot.value = props.parent?.getBoundingClientRect?.() || null;
+    const viewportHeight = window.innerHeight;
 
     if (!cb) {
         cbRectSnapshot.value = null;
         cbScaleSnapshot.value = { scaleX: 1, scaleY: 1 };
+        viewportSnapshot.value = { top: 0, bottom: viewportHeight };
         return;
     }
 
-    cbRectSnapshot.value = cb.getBoundingClientRect();
-    cbScaleSnapshot.value = getScaleFromTransform(cb);
+    const cbRect = cb.getBoundingClientRect();
+    const scale = getScaleFromTransform(cb);
+    cbRectSnapshot.value = cbRect;
+    cbScaleSnapshot.value = scale;
+    // Viewport expressed in the containing block's local coordinate space
+    viewportSnapshot.value = {
+        top: -cbRect.top / scale.scaleY,
+        bottom: (viewportHeight - cbRect.top) / scale.scaleY,
+    };
 }
 
 const geometryFrame = useAnimationFrame();
@@ -471,6 +481,7 @@ const pixelPosition = computed(() => {
         defaultOffsetX: props.offsetX,
         defaultOffsetY: props.offsetY,
         blockShiftY: props.blockShiftY,
+        viewport: viewportSnapshot.value,
     });
 
     return {

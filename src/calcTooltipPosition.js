@@ -10,6 +10,7 @@ import { ref } from 'vue';
  * @param {number} [options.defaultOffsetY=24] - Vertical gap in CSS pixels.
  * @param {number} [options.defaultOffsetX=0] - Horizontal gap in CSS pixels.
  * @param {boolean} [options.blockShiftY=false] - Prevent flipping above the pointer.
+ * @param {{top: number, bottom: number} | null} [options.viewport=null] - Visible area in the same coordinate space; when provided, the tooltip also flips above the pointer if it would overflow the viewport bottom and fits above.
  * @returns {{top: number, left: number}} Viewport coordinates in CSS pixels.
  */
 export function calcTooltipPosition({
@@ -20,6 +21,7 @@ export function calcTooltipPosition({
     defaultOffsetY = 24,
     defaultOffsetX = 0,
     blockShiftY = false,
+    viewport = null,
 }) {
     const offsetX = ref(defaultOffsetX);
     const offsetY = ref(defaultOffsetY);
@@ -55,6 +57,14 @@ export function calcTooltipPosition({
         }
 
         if (clientPosition.y + height > bottom && !blockShiftY) {
+            offsetY.value = -height - defaultOffsetY;
+        } else if (
+            viewport &&
+            !blockShiftY &&
+            clientPosition.y + defaultOffsetY + height > viewport.bottom &&
+            clientPosition.y - defaultOffsetY - height >= viewport.top
+        ) {
+            // The chart may extend beyond the viewport: flip above when the tooltip would be clipped below and fits above
             offsetY.value = -height - defaultOffsetY;
         }
     }
