@@ -387,3 +387,79 @@ test('layout animations refresh bounds only while running, excluding opacity-onl
     expect(measureChart).toHaveBeenCalledTimes(1);
     expect(frames.size).toBe(0);
 });
+
+// #418: the chart can extend below the browser window; the tooltip must flip above instead of being clipped
+test('flips above the pointer when the tooltip would overflow the viewport bottom of a chart taller than the window', async () => {
+    vi.stubGlobal('innerHeight', 700);
+    const { w, s, setChartRect } = await chart();
+    setChartRect(bounds(0, 0, 500, 1200));
+    window.dispatchEvent(new Event('resize'));
+    await finishFrames();
+    // Fits below: unchanged
+    w.vm.placeTooltip({ x: 250, y: 500 });
+    await nextTick();
+    expect(s.pixelPosition).toEqual({ left: 200, top: 524 });
+    // 680 + 24 + 40 > 700, fits above: flipped
+    w.vm.placeTooltip({ x: 250, y: 680 });
+    await nextTick();
+    expect(s.pixelPosition).toEqual({ left: 200, top: 616 });
+    // blockShiftY still prevents any flip
+    await w.setProps({ blockShiftY: true });
+    expect(s.pixelPosition).toEqual({ left: 200, top: 704 });
+});
+
+test('does not flip at the viewport bottom when the tooltip would not fit above either', async () => {
+    vi.stubGlobal('innerHeight', 300);
+    const { w, s, setChartRect, setTooltipRect } = await chart();
+    setChartRect(bounds(0, 0, 500, 1200));
+    setTooltipRect(bounds(0, 0, 100, 280));
+    window.dispatchEvent(new Event('resize'));
+    await finishFrames();
+    w.vm.placeTooltip({ x: 250, y: 150 });
+    await nextTick();
+    expect(s.pixelPosition).toEqual({ left: 200, top: 174 });
+});
+
+test('viewport option is opt-in and leaves calcTooltipPosition output unchanged when the tooltip fits', () => {
+    const tooltip = { getBoundingClientRect: () => bounds(0, 0, 100, 40) };
+    const chartEl = { getBoundingClientRect: () => bounds(0, 0, 500, 400) };
+    for (const clientPosition of [
+        { x: 10, y: 10 },
+        { x: 250, y: 200 },
+        { x: 490, y: 390 },
+    ]) {
+        const base = { tooltip, chart: chartEl, clientPosition };
+        expect(
+            calcTooltipPosition({ ...base, viewport: { top: 0, bottom: 768 } }),
+        ).toEqual(calcTooltipPosition(base));
+    }
+});
+
+// Values returned by the public useTooltipPosition composable
+test.each(['center', 'left', 'right'])(
+    'viewport flip only affects the vertical axis for position "%s"',
+    (positionPreference) => {
+        const tooltip = { getBoundingClientRect: () => bounds(0, 0, 100, 40) };
+        const chartEl = {
+            getBoundingClientRect: () => bounds(0, 0, 500, 1200),
+        };
+        for (const x of [10, 250, 490]) {
+            const base = {
+                tooltip,
+                chart: chartEl,
+                clientPosition: { x, y: 680 },
+                positionPreference,
+                defaultOffsetX: 7,
+                defaultOffsetY: 12,
+            };
+            const without = calcTooltipPosition(base);
+            const withViewport = calcTooltipPosition({
+                ...base,
+                viewport: { top: 0, bottom: 700 },
+            });
+            expect(withViewport.left).toBe(without.left);
+            expect(without.top).toBe(692);
+            expect(withViewport.top).toBe(628);
+        }
+    },
+);
