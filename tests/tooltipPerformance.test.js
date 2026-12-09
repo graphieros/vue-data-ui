@@ -1,6 +1,6 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { nextTick, h, ref } from 'vue';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import Tooltip from '../src/atoms/Tooltip.vue';
 import { useMouse } from '../src/useMouse';
 import { calcTooltipPosition } from '../src/calcTooltipPosition';
@@ -463,3 +463,113 @@ test.each(['center', 'left', 'right'])(
         }
     },
 );
+
+// A negative offsetY must not push the flipped tooltip further down
+describe('negative offsetY', () => {
+    const tooltip = { getBoundingClientRect: () => bounds(0, 0, 100, 83) };
+    const tallChart = { getBoundingClientRect: () => bounds(0, 0, 500, 1200) };
+    const shortChart = { getBoundingClientRect: () => bounds(0, 0, 500, 400) };
+    const viewport = { top: 0, bottom: 600 };
+
+    test.each(['left', 'right'])(
+        'side position "%s" is clamped inside the viewport bottom',
+        (positionPreference) => {
+            const { top } = calcTooltipPosition({
+                tooltip,
+                chart: tallChart,
+                clientPosition: { x: 250, y: 585 },
+                positionPreference,
+                defaultOffsetX: 24,
+                defaultOffsetY: -44,
+                viewport,
+            });
+            expect(top).toBe(517);
+            expect(top + 83).toBeLessThanOrEqual(viewport.bottom);
+        },
+    );
+
+    test.each(['left', 'right'])(
+        'side position "%s" is clamped inside the chart bottom and viewport top, and untouched when it fits',
+        (positionPreference) => {
+            const base = {
+                tooltip,
+                positionPreference,
+                defaultOffsetX: 24,
+                defaultOffsetY: -44,
+                viewport,
+            };
+            expect(
+                calcTooltipPosition({
+                    ...base,
+                    chart: shortChart,
+                    clientPosition: { x: 250, y: 390 },
+                }).top,
+            ).toBe(317);
+            expect(
+                calcTooltipPosition({
+                    ...base,
+                    chart: tallChart,
+                    clientPosition: { x: 250, y: 10 },
+                }).top,
+            ).toBe(0);
+            expect(
+                calcTooltipPosition({
+                    ...base,
+                    chart: tallChart,
+                    clientPosition: { x: 250, y: 300 },
+                }).top,
+            ).toBe(256);
+            // Without a viewport, only the chart bottom applies
+            expect(
+                calcTooltipPosition({
+                    ...base,
+                    viewport: null,
+                    chart: shortChart,
+                    clientPosition: { x: 250, y: 390 },
+                }).top,
+            ).toBe(317);
+        },
+    );
+
+    test('center position flips above the pointer using the offset magnitude', () => {
+        const base = {
+            tooltip,
+            positionPreference: 'center',
+            defaultOffsetY: -44,
+        };
+        // Viewport flip
+        expect(
+            calcTooltipPosition({
+                ...base,
+                chart: tallChart,
+                clientPosition: { x: 250, y: 585 },
+                viewport,
+            }).top,
+        ).toBe(458);
+        // Chart bottom flip
+        expect(
+            calcTooltipPosition({
+                ...base,
+                chart: shortChart,
+                clientPosition: { x: 250, y: 390 },
+            }).top,
+        ).toBe(263);
+    });
+
+    test.each(['center', 'left', 'right'])(
+        'blockShiftY disables flip and clamp for position "%s"',
+        (positionPreference) => {
+            expect(
+                calcTooltipPosition({
+                    tooltip,
+                    chart: shortChart,
+                    clientPosition: { x: 250, y: 390 },
+                    positionPreference,
+                    defaultOffsetY: -44,
+                    blockShiftY: true,
+                    viewport: { top: 0, bottom: 400 },
+                }).top,
+            ).toBe(346);
+        },
+    );
+});

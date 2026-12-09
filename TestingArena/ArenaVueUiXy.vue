@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed, onMounted, watchEffect } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watchEffect } from 'vue';
 import { useParentSize } from '../src/useParentSize';
+import { useTooltipPosition } from '../src/useTooltipPosition';
 import LocalVueUiXy from '../src/components/vue-ui-xy.vue';
 import LocalVueDataUi from '../src/components/vue-data-ui.vue';
 import Box from './Box.vue';
@@ -1582,6 +1583,260 @@ const growthSizeConfig = computed(() => ({
         title: { text: 'Bounded growth test' },
     },
 }));
+
+// Tooltip edge placement playground (viewport flip / negative offsetY clamp)
+const tipPosition = ref('right');
+const tipOffsetX = ref(24);
+const tipOffsetY = ref(-44);
+const tipBlockShiftY = ref(false);
+const tipChartHeight = ref(1200);
+const tipSeriesCount = ref(3);
+const tipSpacer = ref(0);
+const tipActiveScenario = ref('issue-right');
+const tipAuto = ref(false);
+const tipChartRef = ref(null);
+const tipAutoPosition = useTooltipPosition(tipChartRef);
+const tipEffectivePosition = computed(() =>
+    tipAuto.value ? tipAutoPosition.value : tipPosition.value,
+);
+
+const tipScenarios = [
+    {
+        id: 'issue-right',
+        label: 'Issue: right / -44',
+        settings: {
+            position: 'right',
+            offsetX: 24,
+            offsetY: -44,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Hover points near the viewport bottom: the tooltip stays beside the pointer and its bottom edge sticks to the viewport bottom (never clipped). No jump above the pointer.',
+    },
+    {
+        id: 'issue-left',
+        label: 'Issue: left / -44',
+        settings: {
+            position: 'left',
+            offsetX: 24,
+            offsetY: -44,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Same as above, tooltip on the left of the pointer.',
+    },
+    {
+        id: 'center-negative',
+        label: 'Center / -44',
+        settings: {
+            position: 'center',
+            offsetX: 0,
+            offsetY: -44,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Near the viewport bottom the tooltip flips fully ABOVE the pointer with a 44px gap (before the fix it moved down).',
+    },
+    {
+        id: 'side-chart-bottom',
+        label: 'Right / -44, short chart',
+        settings: {
+            position: 'right',
+            offsetX: 24,
+            offsetY: -44,
+            blockShiftY: false,
+            chartHeight: 300,
+        },
+        expect: 'Scroll so the whole chart is visible. Hovering near the chart bottom: the tooltip bottom is clamped to the chart bottom (not the viewport).',
+    },
+    {
+        id: 'center-chart-bottom',
+        label: 'Center / -44, short chart',
+        settings: {
+            position: 'center',
+            offsetX: 0,
+            offsetY: -44,
+            blockShiftY: false,
+            chartHeight: 300,
+        },
+        expect: 'Scroll so the whole chart is visible. Hovering near the chart bottom: the tooltip flips above the pointer with a 44px gap.',
+    },
+    {
+        id: 'side-viewport-top',
+        label: 'Right / -120, viewport top',
+        settings: {
+            position: 'right',
+            offsetX: 24,
+            offsetY: -120,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Scroll so the chart top touches the viewport top. Hovering near the top: the tooltip is pushed down to stay inside the viewport top (new behavior).',
+    },
+    {
+        id: 'auto-negative',
+        label: 'useTooltipPosition / -44',
+        settings: {
+            auto: true,
+            position: 'right',
+            offsetX: 24,
+            offsetY: -44,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Position follows useTooltipPosition: "right" on the left half, "left" on the right half. On both halves, near the viewport bottom the tooltip stays beside the pointer and is clamped (never clipped). Crossing the middle switches sides without vertical jumps.',
+    },
+    {
+        id: 'auto-positive',
+        label: 'Regression: useTooltipPosition / 24',
+        settings: {
+            auto: true,
+            position: 'right',
+            offsetX: 24,
+            offsetY: 24,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Unchanged from 3.29.9: positive offset with the auto side position still flips above the pointer near the viewport bottom.',
+    },
+    {
+        id: 'block-shift',
+        label: 'Right / -44, blockShiftY',
+        settings: {
+            position: 'right',
+            offsetX: 24,
+            offsetY: -44,
+            blockShiftY: true,
+            chartHeight: 1200,
+        },
+        expect: 'blockShiftY disables everything: the tooltip always sits at pointer + offsetY and CAN be clipped at the viewport bottom.',
+    },
+    {
+        id: 'regression-default',
+        label: 'Regression: default center / 24',
+        settings: {
+            position: 'center',
+            offsetX: 0,
+            offsetY: 24,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Unchanged from 3.29.9: below the pointer, flips above it (24px gap) near the viewport bottom.',
+    },
+    {
+        id: 'regression-side-positive',
+        label: 'Regression: right / 24',
+        settings: {
+            position: 'right',
+            offsetX: 24,
+            offsetY: 24,
+            blockShiftY: false,
+            chartHeight: 1200,
+        },
+        expect: 'Unchanged from 3.29.9: positive offset on a side position still flips above the pointer (no clamping).',
+    },
+    {
+        id: 'regression-side-positive-short',
+        label: 'Regression: right / 24, short chart',
+        settings: {
+            position: 'right',
+            offsetX: 24,
+            offsetY: 24,
+            blockShiftY: false,
+            chartHeight: 300,
+        },
+        expect: 'Unchanged from 3.29.9: near the chart bottom the tooltip flips above the pointer.',
+    },
+];
+
+const tipActiveExpectation = computed(
+    () =>
+        tipScenarios.find((s) => s.id === tipActiveScenario.value)?.expect ??
+        'Custom settings.',
+);
+
+function applyTipScenario(scenario) {
+    tipActiveScenario.value = scenario.id;
+    const s = scenario.settings;
+    tipAuto.value = s.auto ?? false;
+    tipPosition.value = s.position;
+    tipOffsetX.value = s.offsetX;
+    tipOffsetY.value = s.offsetY;
+    tipBlockShiftY.value = s.blockShiftY;
+    tipChartHeight.value = s.chartHeight;
+}
+
+function markTipCustom() {
+    tipActiveScenario.value = 'custom';
+}
+
+const tipDataset = computed(() =>
+    Array.from({ length: tipSeriesCount.value }, (_, i) => ({
+        name: `Series ${i + 1}`,
+        type: i % 3 === 2 ? 'bar' : 'line',
+        series: Array.from({ length: 12 }, (_, j) =>
+            Math.round(20 + 15 * Math.sin((j + i * 2) / 2) + i * 5),
+        ),
+    })),
+);
+
+const tipConfig = computed(() => ({
+    responsive: false,
+    chart: {
+        height: tipChartHeight.value,
+        width: 1000,
+        title: { text: 'Tooltip edge placement' },
+        tooltip: {
+            position: tipEffectivePosition.value,
+            offsetX: tipOffsetX.value,
+            offsetY: tipOffsetY.value,
+            blockShiftY: tipBlockShiftY.value,
+        },
+        zoom: { show: false },
+    },
+}));
+
+// Live measurement of the visible tooltip against the viewport
+const tipReadout = ref(null);
+let tipFrame = null;
+
+function measureTip(e) {
+    if (tipFrame) return;
+    tipFrame = requestAnimationFrame(() => {
+        tipFrame = null;
+        const el = document.querySelector('[data-cy="tooltip"]');
+        if (!el) {
+            tipReadout.value = null;
+            return;
+        }
+        const r = el.getBoundingClientRect();
+        const vh = window.innerHeight;
+        tipReadout.value = {
+            pointerY: Math.round(e.clientY),
+            top: Math.round(r.top),
+            bottom: Math.round(r.bottom),
+            height: Math.round(r.height),
+            viewport: vh,
+            clippedBottom: Math.max(0, Math.round(r.bottom - vh)),
+            clippedTop: Math.max(0, Math.round(-r.top)),
+            relation:
+                r.bottom <= e.clientY
+                    ? 'above pointer'
+                    : r.top >= e.clientY
+                      ? 'below pointer'
+                      : 'spans pointer',
+        };
+    });
+}
+
+onMounted(() => {
+    window.addEventListener('pointermove', measureTip, { passive: true });
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('pointermove', measureTip);
+    if (tipFrame) cancelAnimationFrame(tipFrame);
+});
 </script>
 
 <template>
@@ -2792,6 +3047,179 @@ const growthSizeConfig = computed(() => ({
         </div>
         <div style="max-width: 700px">
             <LocalVueUiXy :dataset="logDemoDataset" :config="logDemoConfig" />
+        </div>
+    </section>
+
+    <section
+        style="
+            margin: 48px 0;
+            padding: 16px;
+            border: 1px solid #888;
+            color: #cccccc;
+        "
+    >
+        <h2>Tooltip edge placement playground</h2>
+        <p style="max-width: 900px">
+            Pick a scenario, then hover points near the bottom (or top) edge of
+            the browser window. The readout (bottom-right corner) shows the live
+            tooltip rect against the viewport. Shrink the window height to make
+            the chart extend past the viewport.
+        </p>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0">
+            <button
+                v-for="scenario in tipScenarios"
+                :key="scenario.id"
+                @click="applyTipScenario(scenario)"
+                :style="{
+                    fontWeight:
+                        tipActiveScenario === scenario.id ? 'bold' : 'normal',
+                    outline:
+                        tipActiveScenario === scenario.id
+                            ? '2px solid #5f8bee'
+                            : 'none',
+                }"
+            >
+                {{ scenario.label }}
+            </button>
+        </div>
+
+        <p
+            style="
+                max-width: 900px;
+                padding: 8px 12px;
+                border-left: 3px solid #5f8bee;
+                background: #5f8bee22;
+            "
+        >
+            <strong>Expected:</strong> {{ tipActiveExpectation }}
+        </p>
+
+        <div
+            style="
+                display: flex;
+                flex-wrap: wrap;
+                gap: 16px;
+                align-items: center;
+                margin: 12px 0;
+            "
+            @input="markTipCustom"
+        >
+            <label
+                >Position
+                <select v-model="tipPosition" :disabled="tipAuto">
+                    <option value="center">center</option>
+                    <option value="left">left</option>
+                    <option value="right">right</option>
+                </select></label
+            >
+            <label
+                ><input v-model="tipAuto" type="checkbox" />
+                useTooltipPosition
+                <code v-if="tipAuto">({{ tipAutoPosition }})</code></label
+            >
+            <label
+                >offsetX
+                <input
+                    v-model.number="tipOffsetX"
+                    type="number"
+                    step="4"
+                    style="width: 70px"
+            /></label>
+            <label
+                >offsetY
+                <input
+                    v-model.number="tipOffsetY"
+                    type="number"
+                    step="4"
+                    style="width: 70px"
+            /></label>
+            <label
+                ><input v-model="tipBlockShiftY" type="checkbox" />
+                blockShiftY</label
+            >
+            <label
+                >Chart height
+                <input
+                    v-model.number="tipChartHeight"
+                    type="range"
+                    min="200"
+                    max="2000"
+                    step="50"
+                />
+                {{ tipChartHeight }}</label
+            >
+            <label
+                >Series (tooltip height)
+                <input
+                    v-model.number="tipSeriesCount"
+                    type="range"
+                    min="1"
+                    max="12"
+                />
+                {{ tipSeriesCount }}</label
+            >
+            <label
+                >Space above chart
+                <input
+                    v-model.number="tipSpacer"
+                    type="range"
+                    min="0"
+                    max="1500"
+                    step="50"
+                />
+                {{ tipSpacer }}px</label
+            >
+        </div>
+
+        <div :style="{ height: `${tipSpacer}px` }" />
+
+        <div style="max-width: 1000px">
+            <LocalVueUiXy
+                ref="tipChartRef"
+                :dataset="tipDataset"
+                :config="tipConfig"
+            />
+        </div>
+
+        <div
+            v-if="tipReadout"
+            style="
+                position: fixed;
+                right: 12px;
+                bottom: 12px;
+                z-index: 2147483647;
+                padding: 8px 12px;
+                font: 12px/1.5 monospace;
+                background: #1a1a1aee;
+                color: #fff;
+                border: 1px solid #888;
+                border-radius: 4px;
+                pointer-events: none;
+            "
+        >
+            <div>pointer y: {{ tipReadout.pointerY }}</div>
+            <div>
+                tooltip: {{ tipReadout.top }} → {{ tipReadout.bottom }} (h
+                {{ tipReadout.height }})
+            </div>
+            <div>viewport: 0 → {{ tipReadout.viewport }}</div>
+            <div>position: {{ tipEffectivePosition }}</div>
+            <div>{{ tipReadout.relation }}</div>
+            <div
+                :style="{
+                    color:
+                        tipReadout.clippedBottom || tipReadout.clippedTop
+                            ? '#ff6b6b'
+                            : '#6bff8f',
+                }"
+            >
+                {{
+                    tipReadout.clippedBottom || tipReadout.clippedTop
+                        ? `CLIPPED (bottom ${tipReadout.clippedBottom}px, top ${tipReadout.clippedTop}px)`
+                        : 'fully visible'
+                }}
+            </div>
         </div>
     </section>
 </template>
