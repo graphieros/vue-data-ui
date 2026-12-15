@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import LocalVueUiXyCanvas from '../src/components/vue-ui-xy-canvas.vue';
 import LocalVueDataUi from '../src/components/vue-data-ui.vue';
 import Box from './Box.vue';
@@ -515,6 +515,43 @@ function selectX({ datapoint, index, indexLabel }) {
 // })
 
 const zoomState = ref(null);
+
+// Issue #422: hover-only drawings (vertical selector, highlighted plots) must
+// not be baked into the cached canvas when the dataset updates during hover.
+function makeIssue422Dataset(seed) {
+    const wave = (phase, amp) =>
+        Array.from({ length: 8 }, (_, i) =>
+            Math.round(50 + amp * Math.sin(i + seed + phase)),
+        );
+    return [
+        { name: 'Line', series: wave(0, 30), type: 'line' },
+        { name: 'Plot', series: wave(2, 20), type: 'plot' },
+        { name: 'Bar', series: wave(4, 15), type: 'bar' },
+    ];
+}
+
+const issue422Seed = ref(0);
+const issue422Dataset = ref(makeIssue422Dataset(0));
+const issue422AutoRefresh = ref(true);
+const issue422Countdown = ref(2);
+
+function refreshIssue422() {
+    issue422Seed.value += 1;
+    issue422Dataset.value = makeIssue422Dataset(issue422Seed.value);
+}
+
+let issue422Timer = null;
+onMounted(() => {
+    issue422Timer = setInterval(() => {
+        if (!issue422AutoRefresh.value) return;
+        issue422Countdown.value -= 1;
+        if (issue422Countdown.value <= 0) {
+            issue422Countdown.value = 2;
+            refreshIssue422();
+        }
+    }, 1000);
+});
+onBeforeUnmount(() => clearInterval(issue422Timer));
 </script>
 
 <template>
@@ -665,4 +702,70 @@ const zoomState = ref(null);
             />
         </template>
     </Box>
+
+    <section
+        data-arena="issue-422"
+        style="
+            margin: 48px 0;
+            padding: 16px;
+            border: 1px solid #888;
+            color: #cccccc;
+        "
+    >
+        <h2>#422 Hover state survives a dataset update</h2>
+        <p style="max-width: 900px">
+            The dataset refreshes every 2 seconds. Hover a datapoint and keep
+            the mouse still until a refresh happens, then move to another
+            datapoint, then leave the chart.
+        </p>
+        <p
+            style="
+                max-width: 900px;
+                padding: 8px 12px;
+                border-left: 3px solid #5f8bee;
+                background: #5f8bee22;
+            "
+        >
+            <strong>Expected:</strong> only one vertical selector at a time,
+            following the mouse. After leaving the chart, no selector and no
+            enlarged plot remain.
+        </p>
+        <div
+            style="
+                display: flex;
+                flex-wrap: wrap;
+                gap: 16px;
+                align-items: center;
+                margin: 12px 0;
+            "
+        >
+            <label
+                ><input v-model="issue422AutoRefresh" type="checkbox" /> Auto
+                refresh
+                <span v-if="issue422AutoRefresh"
+                    >(next in {{ issue422Countdown }}s)</span
+                ></label
+            >
+            <button @click="refreshIssue422">Refresh now</button>
+            <span>Refreshes: {{ issue422Seed }}</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 24px">
+            <div style="width: 500px; background: white">
+                <div style="color: #1a1a1a; padding: 4px">responsive: false</div>
+                <LocalVueUiXyCanvas
+                    :dataset="issue422Dataset"
+                    :config="{ responsive: false }"
+                />
+            </div>
+            <div style="width: 500px; background: white">
+                <div style="color: #1a1a1a; padding: 4px">responsive: true</div>
+                <div style="width: 500px; height: 400px">
+                    <LocalVueUiXyCanvas
+                        :dataset="issue422Dataset"
+                        :config="{ responsive: true }"
+                    />
+                </div>
+            </div>
+        </div>
+    </section>
 </template>

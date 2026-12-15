@@ -1783,14 +1783,14 @@ function setupChart() {
     }
 }
 
+// Draws the resting plots only: this output is cached by draw(), so it must not
+// depend on hover state. The highlighted plot is drawn in draw() after caching.
 function drawPlots(ds) {
     for (let i = 0; i < ds.coordinatesLine.length; i += 1) {
         const radius =
-            (tooltipIndex.value === i || selectedMinimapIndex.value === i
-                ? w.value / 150
-                : cfgChart.value.line.plots.show || ds.type === 'plot'
-                  ? w.value / 200
-                  : 0) * cfgChart.value.line.plots.radiusRatio;
+            (cfgChart.value.line.plots.show || ds.type === 'plot'
+                ? w.value / 200
+                : 0) * cfgChart.value.line.plots.radiusRatio;
         circle(
             ctx.value,
             { x: ds.coordinatesLine[i].x, y: ds.coordinatesLine[i].y },
@@ -2529,12 +2529,12 @@ function draw() {
     }
     if (!clonedCanvas.value) datasetHasChanged.value = true;
 
+    // The cached canvas holds the base chart only. Hover-dependent elements
+    // (vertical selector, highlighted plots) are drawn on top afterwards in
+    // both paths, otherwise they would be baked into the cache and remain
+    // visible after the hover moves or ends.
     if (datasetHasChanged.value) {
         setupChart();
-        (tooltipIndex.value !== null || selectedMinimapIndex.value !== null) &&
-            cfgChart.value.selector.show &&
-            drawVerticalSelector();
-
         drawBars();
 
         mutableConfig.value.stacked &&
@@ -2553,43 +2553,38 @@ function draw() {
         if (canvas.value) {
             clonedCanvas.value = cloneCanvas(canvas.value);
         }
-    } else {
-        if (clonedCanvas.value) {
-            ctx.value.clearRect(0, 0, 10000, 10000);
-            ctx.value.drawImage(clonedCanvas.value, 0, 0);
-        }
+    } else if (clonedCanvas.value) {
+        ctx.value.clearRect(0, 0, 10000, 10000);
+        ctx.value.drawImage(clonedCanvas.value, 0, 0);
+    }
 
-        (tooltipIndex.value !== null || selectedMinimapIndex.value !== null) &&
-            cfgChart.value.selector.show &&
-            drawVerticalSelector();
+    (tooltipIndex.value !== null || selectedMinimapIndex.value !== null) &&
+        cfgChart.value.selector.show &&
+        drawVerticalSelector();
 
-        // PLOT HIGHLIGHTS
-        if (
-            tooltipIndex.value !== null ||
-            selectedMinimapIndex.value !== null
-        ) {
-            formattedDataset.value.forEach((ds) => {
-                const idx = tooltipIndex.value ?? selectedMinimapIndex.value;
-                const point = ds.coordinatesLine[idx];
-                if (
-                    (ds.type === 'line' || !ds.type || ds.type === 'plot') &&
-                    point &&
-                    Number.isFinite(point.x) &&
-                    Number.isFinite(point.y)
-                ) {
-                    circle(
-                        ctx.value,
-                        { x: point.x, y: point.y },
-                        (w.value / 150) * cfgChart.value.line.plots.radiusRatio,
-                        {
-                            color: cfgChart.value.backgroundColor,
-                            fillStyle: ds.color,
-                            strokeColor: 'transparent',
-                        },
-                    );
-                }
-            });
-        }
+    // PLOT HIGHLIGHTS
+    if (tooltipIndex.value !== null || selectedMinimapIndex.value !== null) {
+        formattedDataset.value.forEach((ds) => {
+            const idx = tooltipIndex.value ?? selectedMinimapIndex.value;
+            const point = ds.coordinatesLine[idx];
+            if (
+                (ds.type === 'line' || !ds.type || ds.type === 'plot') &&
+                point &&
+                Number.isFinite(point.x) &&
+                Number.isFinite(point.y)
+            ) {
+                circle(
+                    ctx.value,
+                    { x: point.x, y: point.y },
+                    (w.value / 150) * cfgChart.value.line.plots.radiusRatio,
+                    {
+                        color: cfgChart.value.backgroundColor,
+                        fillStyle: ds.color,
+                        strokeColor: 'transparent',
+                    },
+                );
+            }
+        });
     }
 
     // TIME LABELS & SELECTORS
