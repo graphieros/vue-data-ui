@@ -3128,6 +3128,81 @@ export function createShadesOfGrey(startColor, steps) {
     return shades;
 }
 
+function lttbCoordinate(value) {
+    return value === null || value === undefined ? NaN : Number(value);
+}
+
+/**
+ * Largest-Triangle-Three-Buckets (Steinarsson, 2013) index selection.
+ * The first and last points are always kept. The remaining points are split
+ * into (threshold - 2) buckets; for each bucket, the point forming the largest
+ * triangle with the previously selected point and the average point of the
+ * next bucket is kept. Non-finite points are ignored in averages and never
+ * win the area comparison; a bucket where no area can be computed keeps its
+ * first point.
+ * Internal helper; not part of the public API.
+ * @param {number} length - Source length (must be > threshold >= 3)
+ * @param {number} threshold - Target number of points
+ * @param {(index: number) => number} getX
+ * @param {(index: number) => number} getY
+ * @returns {Array<number>} Selected source indices, in ascending order
+ */
+function lttbSelectIndices(length, threshold, getX, getY) {
+    const indices = [0];
+    const every = (length - 2) / (threshold - 2);
+    let a = 0;
+
+    for (let i = 0; i < threshold - 2; i += 1) {
+        // Average point of the next bucket
+        const avgStart = Math.floor((i + 1) * every) + 1;
+        const avgEnd = Math.min(Math.floor((i + 2) * every) + 1, length);
+        let avgX = 0;
+        let avgY = 0;
+        let avgCount = 0;
+        for (let k = avgStart; k < avgEnd; k += 1) {
+            const x = lttbCoordinate(getX(k));
+            const y = lttbCoordinate(getY(k));
+            if (Number.isFinite(x) && Number.isFinite(y)) {
+                avgX += x;
+                avgY += y;
+                avgCount += 1;
+            }
+        }
+
+        // Candidates of the current bucket
+        const rangeStart = Math.floor(i * every) + 1;
+        const rangeEnd = Math.min(Math.floor((i + 1) * every) + 1, length - 1);
+
+        const ax = lttbCoordinate(getX(a));
+        const ay = lttbCoordinate(getY(a));
+        let nextA = rangeStart;
+
+        if (avgCount > 0 && Number.isFinite(ax) && Number.isFinite(ay)) {
+            avgX /= avgCount;
+            avgY /= avgCount;
+            let maxArea = -1;
+            for (let j = rangeStart; j < rangeEnd; j += 1) {
+                const x = lttbCoordinate(getX(j));
+                const y = lttbCoordinate(getY(j));
+                // Twice the triangle area (constant factor is irrelevant)
+                const area = Math.abs(
+                    (ax - avgX) * (y - ay) - (ax - x) * (avgY - ay),
+                );
+                if (area > maxArea) {
+                    maxArea = area;
+                    nextA = j;
+                }
+            }
+        }
+
+        indices.push(nextA);
+        a = nextA;
+    }
+
+    indices.push(length - 1);
+    return indices;
+}
+
 /**
  * LTTB algorithm for a ds with coordinates
  * @param {Array<Object>} data
@@ -3138,44 +3213,12 @@ export function largestTriangleThreeBuckets({ data, threshold }) {
     if (threshold >= data.length || threshold < 3) {
         return data;
     }
-    const sampled = [];
-    const bucketSize = (data.length - 2) / (threshold - 2);
-    let a = 0;
-    // First point as is
-    sampled.push(data[a]);
-    for (let i = 0; i < threshold - 2; i += 1) {
-        const bucketStart = Math.floor((i + 1) * bucketSize) + 1;
-        const bucketEnd = Math.min(
-            Math.floor((i + 2) * bucketSize) + 1,
-            data.length,
-        );
-        const bucket = data.slice(bucketStart, bucketEnd);
-        let averageX = 0;
-        let averageY = 0;
-        for (const point of bucket) {
-            averageX += point.x;
-            averageY += point.y;
-        }
-        averageX /= bucket.length;
-        averageY /= bucket.length;
-        let maxArea = -1;
-        let nextA = a;
-        for (let j = bucketStart; j < bucketEnd; j += 1) {
-            const area = Math.abs(
-                (data[a].x - averageX) * (data[j].y - data[a].y) -
-                    (data[a].x - data[j].x) * (averageY - data[a].y),
-            );
-            if (area > maxArea) {
-                maxArea = area;
-                nextA = j;
-            }
-        }
-        sampled.push(data[nextA]);
-        a = nextA;
-    }
-    // Last point as is
-    sampled.push(data[data.length - 1]);
-    return sampled;
+    return lttbSelectIndices(
+        data.length,
+        threshold,
+        (i) => data[i]?.x,
+        (i) => data[i]?.y,
+    ).map((index) => data[index]);
 }
 
 /**
@@ -3188,35 +3231,67 @@ export function largestTriangleThreeBucketsArray({ data, threshold }) {
     if (threshold >= data.length || threshold < 3) {
         return data;
     }
-    const sampled = [];
-    const bucketSize = (data.length - 2) / (threshold - 2);
-    let a = 0;
-    // First point as is
-    sampled.push(data[a]);
-    for (let i = 0; i < threshold - 2; i += 1) {
-        const bucketStart = Math.floor((i + 1) * bucketSize) + 1;
-        const bucketEnd = Math.min(
-            Math.floor((i + 2) * bucketSize) + 1,
-            data.length,
-        );
-        const bucket = data.slice(bucketStart, bucketEnd);
-        const average = bucket.reduce((a, b) => a + b, 0) / bucket.length;
-        let maxArea = -1;
-        let nextA = a;
+    return largestTriangleThreeBucketsArrayIndices({ data, threshold }).map(
+        (index) => data[index],
+    );
+}
 
-        for (let j = bucketStart; j < bucketEnd; j += 1) {
-            const area = Math.abs((data[a] - average) * (j - a));
-            if (area > maxArea) {
-                maxArea = area;
-                nextA = j;
-            }
-        }
-        sampled.push(data[nextA]);
-        a = nextA;
+/**
+ * LTTB algorithm for an array of numbers, returning the source index of each
+ * sampled point (same selection as largestTriangleThreeBucketsArray).
+ * @param {Array<number>} data
+ * @param {number} threshold
+ * @returns {Array<number>}
+ */
+export function largestTriangleThreeBucketsArrayIndices({ data, threshold }) {
+    if (threshold >= data.length || threshold < 3) {
+        return Array.from({ length: data.length }, (_, i) => i);
     }
-    // Last point as is
-    sampled.push(data[data.length - 1]);
-    return sampled;
+    return lttbSelectIndices(
+        data.length,
+        threshold,
+        (i) => i,
+        (i) => data[i],
+    );
+}
+
+/**
+ * Downsamples x-axis label values so that label i matches sampled point i of
+ * series downsampled with largestTriangleThreeBucketsArray. Source indices are
+ * taken from the longest series (the one driving the x-axis length).
+ * Values are returned untouched when no series exceeds the threshold.
+ * @param {Object} params
+ * @param {Array} params.values - Label values aligned with the source series
+ * @param {Array<Array<number>>} params.seriesList - Source (non downsampled) series
+ * @param {number} params.threshold - Downsample threshold
+ * @param {Function} [params.getIndices] - Optional (memoized) indices resolver
+ * @returns {Array}
+ */
+export function downsampleLabelsWithSeries({
+    values,
+    seriesList,
+    threshold,
+    getIndices = largestTriangleThreeBucketsArrayIndices,
+}) {
+    if (!Array.isArray(values) || !Array.isArray(seriesList)) return values;
+
+    let reference = null;
+    for (const series of seriesList) {
+        if (
+            Array.isArray(series) &&
+            (!reference || series.length > reference.length)
+        ) {
+            reference = series;
+        }
+    }
+
+    if (!reference || threshold >= reference.length || threshold < 3) {
+        return values;
+    }
+
+    return getIndices({ data: reference, threshold }).map(
+        (index) => values[index],
+    );
 }
 
 /**
@@ -3233,43 +3308,12 @@ export function largestTriangleThreeBucketsArrayObjects({
     if (threshold >= data.length || threshold < 3) {
         return data;
     }
-
-    const sampled = [];
-    const bucketSize = (data.length - 2) / (threshold - 2);
-    let a = 0;
-
-    // First point as is
-    sampled.push(data[a]);
-
-    for (let i = 0; i < threshold - 2; i += 1) {
-        const bucketStart = Math.floor((i + 1) * bucketSize) + 1;
-        const bucketEnd = Math.min(
-            Math.floor((i + 2) * bucketSize) + 1,
-            data.length,
-        );
-        const bucket = data.slice(bucketStart, bucketEnd);
-
-        const average =
-            bucket.reduce((sum, point) => sum + point[key], 0) / bucket.length;
-
-        let maxArea = -1;
-        let nextA = a;
-
-        for (let j = bucketStart; j < bucketEnd; j += 1) {
-            const area = Math.abs((data[a][key] - average) * (j - a));
-            if (area > maxArea) {
-                maxArea = area;
-                nextA = j;
-            }
-        }
-
-        sampled.push(data[nextA]);
-        a = nextA;
-    }
-
-    sampled.push(data[data.length - 1]);
-
-    return sampled;
+    return lttbSelectIndices(
+        data.length,
+        threshold,
+        (i) => i,
+        (i) => data[i]?.[key],
+    ).map((index) => data[index]);
 }
 
 export function createHalfCircleArc({ radius, centerX, centerY, percentage }) {
@@ -5645,7 +5689,9 @@ const lib = {
     isValidNumber,
     isValidUserValue,
     largestTriangleThreeBucketsArray,
+    largestTriangleThreeBucketsArrayIndices,
     largestTriangleThreeBucketsArrayObjects,
+    downsampleLabelsWithSeries,
     lerp,
     lightenHexColor,
     makeDonut,

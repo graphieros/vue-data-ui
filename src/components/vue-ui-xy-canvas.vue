@@ -36,6 +36,7 @@ import {
     isFunction,
     lightenHexColor,
     largestTriangleThreeBucketsArray,
+    downsampleLabelsWithSeries,
     objectIsEmpty,
     palette,
     sanitizeArray,
@@ -504,6 +505,18 @@ const maxSeries = computed(() => {
     );
 });
 
+// x-axis label values, downsampled with the same source indices as the series
+// driving the x-axis length (#425)
+const xAxisLabelValues = computed(() => {
+    return downsampleLabelsWithSeries({
+        values: cfgXAxisLabels.value.values,
+        seriesList: sanitizedSeriesList.value.filter((_, i) =>
+            allSegregated.value ? true : !segregated.value.includes(i),
+        ),
+        threshold: FINAL_CONFIG.value.downsample.threshold,
+    });
+});
+
 function selectMinimapIndex(i) {
     selectedMinimapIndex.value = i;
     scheduleDraw();
@@ -764,12 +777,18 @@ const cutNullValues = computed(() => {
     return cfgChart.value.line.cutNullValues;
 });
 
+const sanitizedSeriesList = computed(() => {
+    return FINAL_DATASET.value.map((ds) =>
+        sanitizeArray(ds.series, [], cutNullValues.value),
+    );
+});
+
 const dsCopy = computed(() => {
     return FINAL_DATASET.value.map((ds, i) => {
         return {
             ...ds,
             series: largestTriangleThreeBucketsArray({
-                data: sanitizeArray(ds.series, [], cutNullValues.value),
+                data: sanitizedSeriesList.value[i],
                 threshold: FINAL_CONFIG.value.downsample.threshold,
             }),
             absoluteIndex: i,
@@ -1956,7 +1975,7 @@ watchEffect(() => {
 
     (async () => {
         const labels = await useTimeLabels({
-            values: cfgXAxisLabels.value.values,
+            values: xAxisLabelValues.value,
             maxDatapoints: maxSeries.value,
             formatter: cfgXAxisLabels.value.datetimeFormatter,
             start: 0,
@@ -2037,7 +2056,7 @@ const preciseTimeFormatter = computed(() => {
     });
 
     return (absIndex, fmt) => {
-        const values = cfgXAxisLabels.value.values;
+        const values = xAxisLabelValues.value;
         const ts = values?.[absIndex];
         if (ts == null) return '';
         return dt.formatDate(new Date(ts), fmt);
@@ -2045,7 +2064,7 @@ const preciseTimeFormatter = computed(() => {
 });
 
 const preciseAllTimeLabels = computed(() => {
-    const values = cfgXAxisLabels.value.values || [];
+    const values = xAxisLabelValues.value || [];
     return values.map((_, i) => ({
         text: preciseTimeFormatter.value(i, cfgChart.value.zoom.timeFormat),
         absoluteIndex: i,
@@ -2053,7 +2072,7 @@ const preciseAllTimeLabels = computed(() => {
 });
 
 const preciseAllTimeLabelsTooltip = computed(() => {
-    const values = cfgXAxisLabels.value.values || [];
+    const values = xAxisLabelValues.value || [];
     return values.map((_, i) => ({
         text: preciseTimeFormatter.value(i, cfgTooltip.value.timeFormat),
         absoluteIndex: i,
@@ -3026,7 +3045,7 @@ function onChartZoomPointerUp(event) {
 }
 
 const visibleTooltipLabels = computed(() =>
-    cfgXAxisLabels.value.values.slice(slicer.value.start, slicer.value.end),
+    xAxisLabelValues.value.slice(slicer.value.start, slicer.value.end),
 );
 const visibleTooltipTimeLabels = computed(() =>
     timeLabels.value.slice(slicer.value.start, slicer.value.end),
@@ -3668,7 +3687,7 @@ const tableCsv = computed(() => {
 
     for (let i = slicer.value.start; i < slicer.value.end; i += 1) {
         const row = [
-            cfgXAxisLabels.value.values[i] ? timeLabels.value[i].text : i + 1,
+            xAxisLabelValues.value[i] ? timeLabels.value[i].text : i + 1,
         ];
         formattedDataset.value.forEach((s) => {
             row.push(
@@ -4098,14 +4117,12 @@ defineExpose({
             :inputColor="FINAL_CONFIG.style.chart.zoom.color"
             :isPreview="isPrecog"
             :labelLeft="
-                FINAL_CONFIG.style.chart.grid.x.timeLabels.values[slicer.start]
+                xAxisLabelValues[slicer.start]
                     ? timeLabels[slicer.start]?.text
                     : ''
             "
             :labelRight="
-                FINAL_CONFIG.style.chart.grid.x.timeLabels.values[
-                    slicer.end - 1
-                ]
+                xAxisLabelValues[slicer.end - 1]
                     ? timeLabels[slicer.end - 1]?.text
                     : ''
             "

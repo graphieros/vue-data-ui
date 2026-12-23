@@ -87,8 +87,9 @@ import {
     isFunction,
     isSafeValue,
     isValidNumber,
+    downsampleLabelsWithSeries,
     largestTriangleThreeBucketsArray,
-    mapSampledSeriesToSourceIndices,
+    largestTriangleThreeBucketsArrayIndices,
     objectIsEmpty,
     palette,
     placeXYTag,
@@ -865,6 +866,25 @@ const lttbMemo = memoizeByArrayRef((series, threshold) => {
 
 const lttb = (series) =>
     lttbMemo(series, FINAL_CONFIG.value.downsample.threshold);
+
+const lttbIndicesMemo = memoizeByArrayRef((series, threshold) => {
+    return largestTriangleThreeBucketsArrayIndices({ data: series, threshold });
+});
+
+const lttbIndices = (series) =>
+    lttbIndicesMemo(series, FINAL_CONFIG.value.downsample.threshold);
+
+// x-axis label values, downsampled with the same source indices as the series (#425)
+const xAxisLabelValues = computed(() => {
+    const values = gridLabels.value.xAxisLabels.values;
+    if (isContinuousScale.value) return values;
+    return downsampleLabelsWithSeries({
+        values,
+        seriesList: FINAL_DATASET.value.map((datapoint) => datapoint.series),
+        threshold: FINAL_CONFIG.value.downsample.threshold,
+        getIndices: ({ data, threshold }) => lttbIndicesMemo(data, threshold),
+    });
+});
 
 const downsampledSeriesLengths = computed(() => {
     const threshold = FINAL_CONFIG.value.downsample.threshold;
@@ -1841,7 +1861,7 @@ const normalizedDataset = computed(() => {
 
         const sourceIndices = isContinuousScale.value
             ? []
-            : mapSampledSeriesToSourceIndices(datapoint.series, sourceSeries);
+            : lttbIndices(datapoint.series);
 
         return {
             ...datapoint,
@@ -2294,7 +2314,7 @@ watchEffect(() => {
         const maxDatapoints = maxDownsampledSeriesLength.value;
 
         const labels = await useTimeLabels({
-            values: gridLabels.value.xAxisLabels.values,
+            values: xAxisLabelValues.value,
             maxDatapoints,
             formatter: gridLabels.value.xAxisLabels.datetimeFormatter,
             start: slicer.value.start,
@@ -2316,7 +2336,7 @@ watchEffect(() => {
         const maxDatapoints = maxDownsampledSeriesLength.value;
 
         const labels = await useTimeLabels({
-            values: gridLabels.value.xAxisLabels.values,
+            values: xAxisLabelValues.value,
             maxDatapoints,
             formatter: gridLabels.value.xAxisLabels.datetimeFormatter,
             start: 0,
@@ -3619,7 +3639,7 @@ function selectX(index) {
     emit('selectX', {
         datapoint,
         index,
-        indexLabel: gridLabels.value.xAxisLabels.values[index],
+        indexLabel: xAxisLabelValues.value?.[index],
     });
 
     if (FINAL_CONFIG.value.events.datapointClick) {
@@ -5118,14 +5138,27 @@ function createSeriesVerticalContext({
     };
 }
 
-function getSlicedComments(comments) {
+// Comments are indexed like the source series: resolve them through the
+// sampled source indices so they stay aligned when downsampling (#425)
+function getSlicedComments(comments, sourceIndices) {
     if (!Array.isArray(comments)) return [];
+    if (Array.isArray(sourceIndices)) {
+        return sourceIndices.map((sourceIndex) => comments[sourceIndex]);
+    }
     return comments.slice(slicer.value.start, slicer.value.end);
 }
 
-function getSlicedComment(comments, index) {
+function getSlicedComment(comments, index, slotAbsoluteIndex) {
     if (!Array.isArray(comments)) return '';
-    return comments[index + slicer.value.start] || '';
+    const absoluteIndex = index + slicer.value.start;
+    const sourceIndex =
+        normalizedDataset.value[slotAbsoluteIndex]?.sourceIndices?.[
+            absoluteIndex
+        ];
+    return (
+        comments[Number.isInteger(sourceIndex) ? sourceIndex : absoluteIndex] ||
+        ''
+    );
 }
 
 function getSeriesScaleProps(datapoint, context) {
@@ -5277,7 +5310,10 @@ const barSet = computed(() => {
 
         const barLen = activeBarSeriesCount.value;
 
-        const comments = getSlicedComments(datapoint.comments);
+        const comments = getSlicedComments(
+            datapoint.comments,
+            datapoint.sourceIndices,
+        );
 
         const plots = datapoint.series.map((plot, j) => {
             const yRatio = datapoint.autoScaling
@@ -5381,7 +5417,10 @@ const lineSet = computed(() => {
             autoScaleRatiosToNiceScale,
         } = verticalContext;
 
-        const comments = getSlicedComments(datapoint.comments);
+        const comments = getSlicedComments(
+            datapoint.comments,
+            datapoint.sourceIndices,
+        );
 
         const getSourceIndex = (plot, localIndex) => {
             if (isContinuousScale.value && Number.isFinite(plot?.index)) {
@@ -5755,7 +5794,10 @@ const plotSet = computed(() => {
             autoScaleRatiosToNiceScale,
         } = verticalContext;
 
-        const comments = getSlicedComments(datapoint.comments);
+        const comments = getSlicedComments(
+            datapoint.comments,
+            datapoint.sourceIndices,
+        );
 
         const plots = !datapoint.autoScaling
             ? createPointPlots(
@@ -6071,7 +6113,7 @@ const preciseTimeFormatter = computed(() => {
     });
 
     return (absoluteIndex, format) => {
-        const values = gridLabels.value.xAxisLabels.values;
+        const values = xAxisLabelValues.value;
         const timestamp = values?.[absoluteIndex];
         if (timestamp == null) return '';
         return dateTime.formatDate(new Date(timestamp), format);
@@ -6079,7 +6121,7 @@ const preciseTimeFormatter = computed(() => {
 });
 
 const preciseAllTimeLabels = computed(() => {
-    const values = gridLabels.value.xAxisLabels.values || [];
+    const values = xAxisLabelValues.value || [];
     return values.map((_, i) => ({
         text: preciseTimeFormatter.value(i, cfgChart.value.zoom.timeFormat),
         absoluteIndex: i,
@@ -6349,6 +6391,7 @@ const tooltipContent = computed(() => {
             const tooltipComment = getSlicedComment(
                 s.comments,
                 selectedSerieIndex.value,
+                s.slotAbsoluteIndex,
             );
 
             if (cfgChart.value.comments.showInTooltip && tooltipComment) {
