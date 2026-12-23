@@ -2747,7 +2747,10 @@ describe('LTTB conformance with the reference algorithm', () => {
             );
             const objects = ys.map((value, i) => ({ name: `p${i}`, value }));
             expect(
-                largestTriangleThreeBucketsArrayIndices({ data: ys, threshold }),
+                largestTriangleThreeBucketsArrayIndices({
+                    data: ys,
+                    threshold,
+                }),
             ).toEqual(expected);
             expect(
                 largestTriangleThreeBucketsArray({ data: ys, threshold }),
