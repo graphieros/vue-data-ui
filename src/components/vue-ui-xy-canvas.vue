@@ -506,7 +506,7 @@ const maxSeries = computed(() => {
 });
 
 // x-axis label values, downsampled with the same source indices as the series
-// driving the x-axis length (#425)
+// driving the x-axis length
 const xAxisLabelValues = computed(() => {
     return downsampleLabelsWithSeries({
         values: cfgXAxisLabels.value.values,

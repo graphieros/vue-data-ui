@@ -874,7 +874,7 @@ const lttbIndicesMemo = memoizeByArrayRef((series, threshold) => {
 const lttbIndices = (series) =>
     lttbIndicesMemo(series, FINAL_CONFIG.value.downsample.threshold);
 
-// x-axis label values, downsampled with the same source indices as the series (#425)
+// x-axis label values, downsampled with the same source indices as the series
 const xAxisLabelValues = computed(() => {
     const values = gridLabels.value.xAxisLabels.values;
     if (isContinuousScale.value) return values;
@@ -5139,7 +5139,7 @@ function createSeriesVerticalContext({
 }
 
 // Comments are indexed like the source series: resolve them through the
-// sampled source indices so they stay aligned when downsampling (#425)
+// sampled source indices so they stay aligned when downsampling
 function getSlicedComments(comments, sourceIndices) {
     if (!Array.isArray(comments)) return [];
     if (Array.isArray(sourceIndices)) {
