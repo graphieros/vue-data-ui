@@ -11,19 +11,19 @@
         "type-check": "vue-tsc --build"
     },
     "dependencies": {
-        "vue": "^3.5.47"
+        "vue": "^3.5.48"
     },
     "devDependencies": {
         "@tsconfig/node24": "^24.0.6",
-        "@types/node": "^24.19.4",
-        "@vitejs/plugin-vue": "^6.1.1",
+        "@types/node": "^24.19.5",
+        "@vitejs/plugin-vue": "^6.1.2",
         "@vue/tsconfig": "^0.9.1",
         "npm-run-all2": "^9.1.0",
         "typescript": "~6.0.3",
-        "vite": "^8.4.4",
+        "vite": "^8.4.5",
         "vite-plugin-vue-devtools": "^8.2.1",
         "vue-data-ui": "file:../../vue-data-ui",
-        "vue-tsc": "^3.4.1"
+        "vue-tsc": "^3.4.4"
     },
     "engines": {
         "node": "^20.19.0 || >=22.12.0"

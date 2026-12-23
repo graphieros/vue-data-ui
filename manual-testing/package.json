@@ -13,11 +13,11 @@
         "stop": "node backend/stop-ports.js"
     },
     "dependencies": {
-        "vue": "^3.5.47",
-        "vue-router": "^5.6.1"
+        "vue": "^3.5.48",
+        "vue-router": "^5.7.6"
     },
     "devDependencies": {
-        "@vitejs/plugin-vue": "^6.1.1",
+        "@vitejs/plugin-vue": "^6.1.2",
         "npm-run-all2": "^8.0.4",
         "vite": "8.4.4",
         "vite-plugin-vue-devtools": "^8.2.1",

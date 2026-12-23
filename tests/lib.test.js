@@ -89,6 +89,9 @@ import {
     isValidUserValue,
     largestTriangleThreeBuckets,
     largestTriangleThreeBucketsArray,
+    largestTriangleThreeBucketsArrayIndices,
+    largestTriangleThreeBucketsArrayObjects,
+    downsampleLabelsWithSeries,
     lerp,
     lightenHexColor,
     makeDonut,
@@ -2638,9 +2641,9 @@ describe('largestTriangleThreeBucketsArray', () => {
                 threshold: 50,
             }),
         ).toStrictEqual([
-            74, 98, 83, 14, 28, 50, 58, 93, 13, 84, 86, 36, 49, 79, 95, 7, 53,
-            74, 85, 30, 41, 57, 32, 47, 91, 80, 69, 27, 5, 42, 9, 81, 15, 41,
-            19, 76, 90, 4, 11, 77, 41, 34, 100, 80, 13, 6, 62, 48, 92, 92,
+            74, 30, 98, 83, 7, 9, 50, 58, 93, 13, 84, 86, 40, 12, 79, 95, 7, 53,
+            34, 85, 30, 69, 57, 32, 8, 91, 99, 94, 11, 5, 64, 9, 81, 15, 41, 19,
+            5, 90, 4, 11, 94, 45, 83, 12, 80, 13, 45, 62, 3, 92,
         ]);
         expect(
             largestTriangleThreeBucketsArray({
@@ -2648,15 +2651,15 @@ describe('largestTriangleThreeBucketsArray', () => {
                 threshold: 20,
             }),
         ).toStrictEqual([
-            74, 28, 93, 56, 37, 7, 85, 62, 47, 94, 5, 81, 37, 77, 77, 100, 45,
-            48, 92, 92,
+            74, 98, 7, 91, 13, 86, 7, 85, 30, 8, 99, 11, 93, 15, 90, 4, 100, 11,
+            3, 92,
         ]);
         expect(
             largestTriangleThreeBucketsArray({
                 data: series,
                 threshold: 10,
             }),
-        ).toStrictEqual([74, 36, 74, 47, 42, 76, 34, 48, 92, 92]);
+        ).toStrictEqual([74, 7, 93, 12, 85, 5, 93, 4, 3, 92]);
     });
     test('should start downsampled series with first value of the source', () => {
         expect(
@@ -2673,6 +2676,271 @@ describe('largestTriangleThreeBucketsArray', () => {
                 threshold: 50,
             }).at(-1),
         ).toBe(series.at(-1));
+    });
+});
+
+describe('LTTB conformance with the reference algorithm', () => {
+    // Port of the reference implementation (Steinarsson, 2013,
+    // sveinn-steinarsson/flot-downsample). data: Array<[x, y]>
+    function referenceLttb(data, threshold) {
+        const n = data.length;
+        const every = (n - 2) / (threshold - 2);
+        const out = [0];
+        let a = 0;
+        for (let i = 0; i < threshold - 2; i += 1) {
+            let avgX = 0;
+            let avgY = 0;
+            const avgStart = Math.floor((i + 1) * every) + 1;
+            const avgEnd = Math.min(Math.floor((i + 2) * every) + 1, n);
+            for (let k = avgStart; k < avgEnd; k += 1) {
+                avgX += data[k][0];
+                avgY += data[k][1];
+            }
+            avgX /= avgEnd - avgStart;
+            avgY /= avgEnd - avgStart;
+            const rangeStart = Math.floor(i * every) + 1;
+            const rangeEnd = Math.floor((i + 1) * every) + 1;
+            const [ax, ay] = data[a];
+            let maxArea = -1;
+            let next;
+            for (let j = rangeStart; j < rangeEnd; j += 1) {
+                const area =
+                    Math.abs(
+                        (ax - avgX) * (data[j][1] - ay) -
+                            (ax - data[j][0]) * (avgY - ay),
+                    ) * 0.5;
+                if (area > maxArea) {
+                    maxArea = area;
+                    next = j;
+                }
+            }
+            out.push(next);
+            a = next;
+        }
+        out.push(n - 1);
+        return out;
+    }
+
+    let seed = 42;
+    const rand = () =>
+        (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+    const cases = [];
+    for (const length of [5, 37, 999, 9531]) {
+        const ys = Array.from(
+            { length },
+            () => Math.round((rand() * 200 - 100) * 100) / 100,
+        );
+        const points = ys.map((y, i) => ({ x: i * 3 + rand(), y }));
+        for (const threshold of [3, 4, 10, 50, 1500, length - 1]) {
+            if (threshold >= 3 && threshold < length) {
+                cases.push({ ys, points, threshold });
+            }
+        }
+    }
+
+    test('array, indices and objects variants match the reference', () => {
+        cases.forEach(({ ys, threshold }) => {
+            const expected = referenceLttb(
+                ys.map((y, i) => [i, y]),
+                threshold,
+            );
+            const objects = ys.map((value, i) => ({ name: `p${i}`, value }));
+            expect(
+                largestTriangleThreeBucketsArrayIndices({
+                    data: ys,
+                    threshold,
+                }),
+            ).toEqual(expected);
+            expect(
+                largestTriangleThreeBucketsArray({ data: ys, threshold }),
+            ).toEqual(expected.map((i) => ys[i]));
+            expect(
+                largestTriangleThreeBucketsArrayObjects({
+                    data: objects,
+                    threshold,
+                }),
+            ).toEqual(expected.map((i) => objects[i]));
+        });
+    });
+
+    test('coordinates variant matches the reference', () => {
+        cases.forEach(({ points, threshold }) => {
+            const expected = referenceLttb(
+                points.map(({ x, y }) => [x, y]),
+                threshold,
+            );
+            expect(
+                largestTriangleThreeBuckets({ data: points, threshold }),
+            ).toEqual(expected.map((i) => points[i]));
+        });
+    });
+
+    test('returns exactly threshold distinct ascending indices', () => {
+        cases.forEach(({ ys, threshold }) => {
+            const indices = largestTriangleThreeBucketsArrayIndices({
+                data: ys,
+                threshold,
+            });
+            expect(indices).toHaveLength(threshold);
+            indices.slice(1).forEach((index, i) => {
+                expect(index).toBeGreaterThan(indices[i]);
+            });
+        });
+    });
+
+    test('keeps a single-point spike', () => {
+        const data = Array.from({ length: 9531 }, (_, i) =>
+            i === 8000 ? 45 : 18 + 6 * Math.sin((i / 1440) * Math.PI * 2),
+        );
+        [50, 200, 1500, 5000].forEach((threshold) => {
+            expect(
+                largestTriangleThreeBucketsArrayIndices({ data, threshold }),
+            ).toContain(8000);
+        });
+    });
+
+    test('ignores non-finite values and stays within buckets', () => {
+        const data = Array.from({ length: 100 }, (_, i) =>
+            i % 10 === 3 ? null : i % 17 === 0 ? NaN : Math.sin(i / 5),
+        );
+        const indices = largestTriangleThreeBucketsArrayIndices({
+            data,
+            threshold: 20,
+        });
+        expect(indices).toHaveLength(20);
+        expect(new Set(indices).size).toBe(20);
+        indices.slice(1, -1).forEach((index) => {
+            expect(Number.isFinite(data[index])).toBe(true);
+        });
+
+        const allNull = Array(50).fill(null);
+        expect(
+            largestTriangleThreeBucketsArrayIndices({
+                data: allNull,
+                threshold: 10,
+            }),
+        ).toHaveLength(10);
+    });
+});
+
+describe('largestTriangleThreeBucketsArrayIndices', () => {
+    const series = Array.from({ length: 200 }, (_, i) =>
+        Math.round(50 + 40 * Math.sin(i / 7) + (i % 5)),
+    );
+
+    test('returns source indices matching largestTriangleThreeBucketsArray', () => {
+        [3, 10, 20, 50, 199].forEach((threshold) => {
+            const indices = largestTriangleThreeBucketsArrayIndices({
+                data: series,
+                threshold,
+            });
+            expect(indices.map((i) => series[i])).toStrictEqual(
+                largestTriangleThreeBucketsArray({ data: series, threshold }),
+            );
+        });
+    });
+
+    test('starts with the first and ends with the last source index', () => {
+        const indices = largestTriangleThreeBucketsArrayIndices({
+            data: series,
+            threshold: 50,
+        });
+        expect(indices).toHaveLength(50);
+        expect(indices[0]).toBe(0);
+        expect(indices.at(-1)).toBe(series.length - 1);
+    });
+
+    test('returns identity indices when no downsampling applies', () => {
+        expect(
+            largestTriangleThreeBucketsArrayIndices({
+                data: [1, 2, 3],
+                threshold: 10,
+            }),
+        ).toEqual([0, 1, 2]);
+        expect(
+            largestTriangleThreeBucketsArrayIndices({
+                data: [1, 2, 3, 4],
+                threshold: 2,
+            }),
+        ).toEqual([0, 1, 2, 3]);
+    });
+
+    test('keeps real source indices on constant series', () => {
+        const flat = Array(100).fill(5);
+        const indices = largestTriangleThreeBucketsArrayIndices({
+            data: flat,
+            threshold: 10,
+        });
+        expect(indices[0]).toBe(0);
+        expect(indices.at(-1)).toBe(99);
+        expect(indices[5]).toBeGreaterThan(40);
+    });
+});
+
+describe('downsampleLabelsWithSeries', () => {
+    const length = 1000;
+    const series = Array.from({ length }, (_, i) =>
+        Math.round(100 * Math.sin(i / 13) + (i % 7)),
+    );
+    const values = Array.from({ length }, (_, i) => 1_700_000_000_000 + i);
+
+    test('returns values untouched when not downsampled', () => {
+        expect(
+            downsampleLabelsWithSeries({
+                values,
+                seriesList: [series],
+                threshold: 5000,
+            }),
+        ).toBe(values);
+        expect(
+            downsampleLabelsWithSeries({
+                values: undefined,
+                seriesList: [series],
+                threshold: 10,
+            }),
+        ).toBe(undefined);
+    });
+
+    test('aligns labels with the downsampled series across the whole range', () => {
+        const threshold = 100;
+        const labels = downsampleLabelsWithSeries({
+            values,
+            seriesList: [series],
+            threshold,
+        });
+        const indices = largestTriangleThreeBucketsArrayIndices({
+            data: series,
+            threshold,
+        });
+        expect(labels).toHaveLength(threshold);
+        expect(labels).toEqual(indices.map((i) => values[i]));
+        expect(labels[0]).toBe(values[0]);
+        expect(labels.at(-1)).toBe(values.at(-1));
+    });
+
+    test('uses the longest series as reference', () => {
+        const short = series.slice(0, 50);
+        const labels = downsampleLabelsWithSeries({
+            values,
+            seriesList: [short, series],
+            threshold: 100,
+        });
+        expect(labels).toHaveLength(100);
+        expect(labels.at(-1)).toBe(values.at(-1));
+    });
+
+    test('uses the provided indices resolver', () => {
+        const getIndices = vi.fn(() => [0, 500, 999]);
+        expect(
+            downsampleLabelsWithSeries({
+                values,
+                seriesList: [series],
+                threshold: 3,
+                getIndices,
+            }),
+        ).toEqual([values[0], values[500], values[999]]);
+        expect(getIndices).toHaveBeenCalledWith({ data: series, threshold: 3 });
     });
 });
 
@@ -2707,14 +2975,14 @@ describe('largestTriangleThreeBuckets', () => {
             }),
         ).toStrictEqual([
             { x: 12, y: 27 },
+            { x: 13, y: 12 },
             { x: 11, y: 39 },
             { x: 0, y: 8 },
-            { x: 66, y: 33 },
+            { x: 98, y: 18 },
             { x: 22, y: 6 },
             { x: -20, y: 29 },
             { x: 12, y: 44 },
             { x: -16, y: -23 },
-            { x: 20, y: 19 },
             { x: 20, y: 19 },
         ]);
     });

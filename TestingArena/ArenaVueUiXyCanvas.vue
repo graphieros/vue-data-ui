@@ -751,7 +751,9 @@ onBeforeUnmount(() => clearInterval(issue422Timer));
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 24px">
             <div style="width: 500px; background: white">
-                <div style="color: #1a1a1a; padding: 4px">responsive: false</div>
+                <div style="color: #1a1a1a; padding: 4px">
+                    responsive: false
+                </div>
                 <LocalVueUiXyCanvas
                     :dataset="issue422Dataset"
                     :config="{ responsive: false }"
