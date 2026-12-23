@@ -226,6 +226,12 @@ it('cancels an animated zoom when locked and resumes controls on unlock', async 
 });
 
 function touch(svg, type, id, x, y) {
+    // jsdom only models a mouse pointer (id 1): pointer capture throws a
+    // NotFoundError for synthetic touch pointers, so stub it like other tests.
+    if (!vi.isMockFunction(svg.setPointerCapture)) {
+        svg.setPointerCapture = vi.fn();
+        svg.releasePointerCapture = vi.fn();
+    }
     const event = new Event(type, { bubbles: true });
     Object.assign(event, {
         pointerId: id,

@@ -212,6 +212,7 @@ test('replacing the SVG detaches old listeners and disabling cancels queued poin
         'svg',
     );
     replacement.getBoundingClientRect = old.getBoundingClientRect;
+    replacement.setPointerCapture = vi.fn();
     target.value = replacement;
     await nextTick();
     const wheel = () =>
