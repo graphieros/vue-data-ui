@@ -5470,6 +5470,7 @@ export function useConfig(options = {}) {
                     plots: {
                         show: true,
                         radiusRatio: 1,
+                        hideAboveMaxSerieLength: 62, // number of visible datapoints above which line plots are hidden. null: never
                     },
                 },
                 bar: {

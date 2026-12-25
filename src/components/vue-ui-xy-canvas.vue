@@ -34,6 +34,7 @@ import {
     functionReturnsString,
     hasDeepProperty,
     isFunction,
+    isValidNumber,
     lightenHexColor,
     largestTriangleThreeBucketsArray,
     downsampleLabelsWithSeries,
@@ -1802,10 +1803,32 @@ function setupChart() {
     }
 }
 
+const areLinePlotsHidden = computed(() => {
+    const limit = cfgChart.value.line.plots.hideAboveMaxSerieLength;
+    return (
+        isValidNumber(limit) && slicer.value.end - slicer.value.start > limit
+    );
+});
+
+// A point surrounded by null values has no line segment: its plot is the only
+// thing that makes it visible.
+function isIsolatedPoint(ds, i) {
+    const isEmpty = (v) => v === null || v === undefined;
+    return (
+        cutNullValues.value &&
+        !isEmpty(ds.series[i]) &&
+        isEmpty(ds.series[i - 1]) &&
+        isEmpty(ds.series[i + 1])
+    );
+}
+
 // Draws the resting plots only: this output is cached by draw(), so it must not
 // depend on hover state. The highlighted plot is drawn in draw() after caching.
 function drawPlots(ds) {
+    const hidePlots = areLinePlotsHidden.value && ds.type !== 'plot';
+
     for (let i = 0; i < ds.coordinatesLine.length; i += 1) {
+        if (hidePlots && !isIsolatedPoint(ds, i)) continue;
         const radius =
             (cfgChart.value.line.plots.show || ds.type === 'plot'
                 ? w.value / 200
