@@ -552,27 +552,37 @@ const svgMinimap = ref({
 
 const resizeObserver = ref(null);
 
-onMounted(() => {
-    if (hasMinimap.value) {
-        const handleResize = throttle(() => {
-            if (!minimapWrapper.value) return;
-            const { width, height } = useResponsive({
-                chart: minimapWrapper.value,
-            });
+const handleMinimapResize = throttle(() => {
+    if (!minimapWrapper.value) return;
+    const { width, height } = useResponsive({
+        chart: minimapWrapper.value,
+    });
 
-            const W = Math.max(0, Math.round(width));
-            const H = Math.max(0, Math.round(height - 47));
+    const W = Math.max(0, Math.round(width));
+    const H = Math.max(0, Math.round(height - 47));
 
-            if (W !== svgMinimap.value.width || H !== svgMinimap.value.height) {
-                svgMinimap.value.width = W;
-                svgMinimap.value.height = H + props.additionalMinimapHeight;
-            }
-        }, 0);
-
-        resizeObserver.value = new ResizeObserver(handleResize);
-        resizeObserver.value.observe(minimapWrapper.value);
+    if (W !== svgMinimap.value.width || H !== svgMinimap.value.height) {
+        svgMinimap.value.width = W;
+        svgMinimap.value.height = H + props.additionalMinimapHeight;
     }
-});
+}, 0);
+
+function observeMinimap() {
+    if (resizeObserver.value) {
+        resizeObserver.value.disconnect();
+        resizeObserver.value = null;
+    }
+    if (!hasMinimap.value || !minimapWrapper.value) return;
+
+    resizeObserver.value = new ResizeObserver(handleMinimapResize);
+    resizeObserver.value.observe(minimapWrapper.value);
+}
+
+onMounted(observeMinimap);
+
+// The minimap can be enabled after mount (config change). Without observing it
+// then, its viewBox would keep the initial 1x1 size and markers would be huge.
+watch(hasMinimap, observeMinimap, { flush: 'post' });
 
 const absLen = computed(() => Math.max(1, props.max - props.min));
 

@@ -331,6 +331,7 @@ const testPreconfig = computed<VueUiXyCanvasConfig>(() => {
                     plots: {
                         show: true,
                         radiusRatio: 1,
+                        hideAboveMaxSerieLength: 62,
                     },
                 },
                 bar: {

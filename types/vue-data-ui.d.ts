@@ -12885,6 +12885,14 @@ declare module 'vue-data-ui' {
                     plots?: {
                         show?: boolean;
                         radiusRatio?: number;
+                        /**
+                         * Hides the plots of line series when the number of visible datapoints
+                         * (after zoom and downsampling) exceeds this value.
+                         * Series of type 'plot' are not affected.
+                         *
+                         * Default: 62. Use null to never hide plots.
+                         */
+                        hideAboveMaxSerieLength?: number | null;
                     };
                 };
                 bar?: {

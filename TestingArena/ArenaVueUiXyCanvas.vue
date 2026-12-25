@@ -315,6 +315,11 @@ const model = createModel([
         max: 3,
         step: 0.1,
     }),
+    NUMBER('style.chart.line.plots.hideAboveMaxSerieLength', {
+        def: 62,
+        min: 0,
+        max: 1000,
+    }),
 
     CHECKBOX('style.chart.bar.gradient.show', { def: false }),
 
