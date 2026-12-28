@@ -1301,6 +1301,7 @@ const marginalLines = computed(() => {
 const selectedPlotId = ref(undefined);
 const selectedPlot = ref(null);
 const selectedPlots = ref([]);
+const selectedPlotIds = computed(() => new Set(selectedPlots.value));
 const isPerformancePlotHovered = ref(false);
 const dataTooltipSlot = ref(null);
 const selectedGroupId = ref(undefined);
@@ -1350,7 +1351,7 @@ const selectorPlots = computed(() => {
 
     return drawableDataset.value
         .flatMap((series) => series.plots)
-        .filter((plot) => selectedPlots.value.includes(plot.id));
+        .filter((plot) => selectedPlotIds.value.has(plot.id));
 });
 
 function getSelectorXAxisScaleLabel(selectorPlot) {
@@ -1699,15 +1700,14 @@ function onMarginalLeave() {
 
 function isPlotSelected(plot) {
     return (
-        selectedPlotId.value === plot.id ||
-        selectedPlots.value.includes(plot.id)
+        selectedPlotId.value === plot.id || selectedPlotIds.value.has(plot.id)
     );
 }
 
 function isPlotDimmed(plot) {
     return (
         (selectedPlotId.value && selectedPlotId.value !== plot.id) ||
-        (selectedPlots.value.length && !selectedPlots.value.includes(plot.id))
+        (selectedPlots.value.length && !selectedPlotIds.value.has(plot.id))
     );
 }
 
@@ -2851,9 +2851,7 @@ watch(
                                         (selectedPlotId &&
                                             selectedPlotId !== plot.id) ||
                                             (selectedPlots.length &&
-                                                !selectedPlots.includes(
-                                                    plot.id,
-                                                ))
+                                                !selectedPlotIds.has(plot.id))
                                             ? cfgPlots.opacityNotSelected * 100
                                             : 100,
                                     )

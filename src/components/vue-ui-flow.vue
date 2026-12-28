@@ -729,6 +729,9 @@ const selectedNodes = computed(() => {
     );
     return node ? findConnectedNodes(node.name) : null;
 });
+const selectedNodeNames = computed(() =>
+    selectedNodes.value ? new Set(selectedNodes.value) : null,
+);
 const dataTooltipSlot = ref(null);
 const useCustomFormat = ref(false);
 const selectedNodeId = ref(null);
@@ -1567,9 +1570,9 @@ defineExpose({
                     :stroke-width="cfgLinks.strokeWidth"
                     :style="`
                         opacity:${
-                            selectedNodes
-                                ? selectedNodes.includes(path.source) &&
-                                  selectedNodes.includes(path.target)
+                            selectedNodeNames
+                                ? selectedNodeNames.has(path.source) &&
+                                  selectedNodeNames.has(path.target)
                                     ? 1
                                     : 0.3
                                 : cfgLinks.opacity
@@ -1591,8 +1594,8 @@ defineExpose({
                     :stroke-width="cfgNodes.strokeWidth"
                     :rx="cfgNodes.borderRadius"
                     :style="{
-                        opacity: selectedNodes
-                            ? selectedNodes.includes(node.name)
+                        opacity: selectedNodeNames
+                            ? selectedNodeNames.has(node.name)
                                 ? 1
                                 : 0.3
                             : 1,
@@ -1634,7 +1637,7 @@ defineExpose({
                         :font-size="cfgLabels.fontSize"
                         :fill="adaptColorToBackground(node.color)"
                         text-anchor="middle"
-                        :style="`pointer-events: none; opacity:${selectedNodes ? (selectedNodes.includes(node.name) ? 1 : 0) : 1}`"
+                        :style="`pointer-events: none; opacity:${selectedNodeNames ? (selectedNodeNames.has(node.name) ? 1 : 0) : 1}`"
                     >
                         {{
                             cfgLabels.abbreviation.use
@@ -1662,7 +1665,7 @@ defineExpose({
                             :font-size="cfgLabels.fontSize"
                             :fill="adaptColorToBackground(node.color)"
                             text-anchor="middle"
-                            :style="`pointer-events: none; opacity:${selectedNodes ? (selectedNodes.includes(node.name) ? 1 : 0) : 1}`"
+                            :style="`pointer-events: none; opacity:${selectedNodeNames ? (selectedNodeNames.has(node.name) ? 1 : 0) : 1}`"
                         >
                             {{
                                 formatValue(node.value, {

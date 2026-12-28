@@ -61,6 +61,7 @@ import { resolveChartConfigWithPalette } from '../resolveChartConfig';
 import SlicerPreview from '../atoms/SlicerPreview.vue';
 import themes from '../themes/vue_ui_quick_chart.json';
 import BaseScanner from '../atoms/BaseScanner.vue';
+import XyRenderLayer from '../atoms/XyRenderLayer.vue';
 import A11yDataTable from '../atoms/A11yDataTable.vue';
 import BaseLegendToggle from '../atoms/BaseLegendToggle.vue';
 
@@ -1511,6 +1512,11 @@ function getLinePath(series) {
     return `M ${FINAL_CONFIG.value.lineSmooth ? createSmoothPath(series.coordinates) : series.linePath}`;
 }
 
+const linePaths = computed(
+    () =>
+        new Map((line.value?.dataset || []).map((ds) => [ds, getLinePath(ds)])),
+);
+
 const line = computed(() => {
     if (chartType.value !== detector.chartType.LINE) return null;
 
@@ -2936,196 +2942,178 @@ const annotationViewport = computed(() => {
                     </g>
                 </template>
 
-                <template v-if="xyChart">
-                    <g class="line-grid" v-if="FINAL_CONFIG.xyShowGrid">
-                        <template v-for="yGridLine in xyChart.yLabels">
+                <XyRenderLayer>
+                    <template v-if="xyChart">
+                        <g class="line-grid" v-if="FINAL_CONFIG.xyShowGrid">
+                            <template v-for="yGridLine in xyChart.yLabels">
+                                <line
+                                    :data-cy="
+                                        isDev
+                                            ? 'grid-horizontal-line-' +
+                                              xyChartKind
+                                            : undefined
+                                    "
+                                    v-if="
+                                        yGridLine.y <=
+                                        xyChart.drawingArea.bottom
+                                    "
+                                    :x1="xyChart.drawingArea.left"
+                                    :x2="xyChart.drawingArea.right"
+                                    :y1="yGridLine.y"
+                                    :y2="yGridLine.y"
+                                    :stroke="FINAL_CONFIG.xyGridStroke"
+                                    :stroke-width="
+                                        FINAL_CONFIG.xyGridStrokeWidth
+                                    "
+                                    stroke-linecap="round"
+                                />
+                            </template>
+                            <template
+                                v-if="
+                                    chartType === detector.chartType.LINE ||
+                                    segregated.length < xyChart.legend.length
+                                "
+                            >
+                                <line
+                                    :data-cy="
+                                        isDev
+                                            ? 'grid-vertical-line-' +
+                                              xyChartKind
+                                            : undefined
+                                    "
+                                    v-for="(_, i) in xyChart.extremes
+                                        .maxSeries + 1"
+                                    :x1="
+                                        xyChart.drawingArea.left +
+                                        xyChart.slotSize * i
+                                    "
+                                    :x2="
+                                        xyChart.drawingArea.left +
+                                        xyChart.slotSize * i
+                                    "
+                                    :y1="xyChart.drawingArea.top"
+                                    :y2="xyChart.drawingArea.bottom"
+                                    :stroke="FINAL_CONFIG.xyGridStroke"
+                                    :stroke-width="
+                                        FINAL_CONFIG.xyGridStrokeWidth
+                                    "
+                                    stroke-linecap="round"
+                                />
+                            </template>
+                        </g>
+                        <g class="line-axis" v-if="FINAL_CONFIG.xyShowAxis">
                             <line
                                 :data-cy="
-                                    isDev
-                                        ? 'grid-horizontal-line-' + xyChartKind
-                                        : undefined
+                                    isDev ? xyChartKind + '-y-axis' : undefined
                                 "
-                                v-if="yGridLine.y <= xyChart.drawingArea.bottom"
                                 :x1="xyChart.drawingArea.left"
-                                :x2="xyChart.drawingArea.right"
-                                :y1="yGridLine.y"
-                                :y2="yGridLine.y"
-                                :stroke="FINAL_CONFIG.xyGridStroke"
-                                :stroke-width="FINAL_CONFIG.xyGridStrokeWidth"
-                                stroke-linecap="round"
-                            />
-                        </template>
-                        <template
-                            v-if="
-                                chartType === detector.chartType.LINE ||
-                                segregated.length < xyChart.legend.length
-                            "
-                        >
-                            <line
-                                :data-cy="
-                                    isDev
-                                        ? 'grid-vertical-line-' + xyChartKind
-                                        : undefined
-                                "
-                                v-for="(_, i) in xyChart.extremes.maxSeries + 1"
-                                :x1="
-                                    xyChart.drawingArea.left +
-                                    xyChart.slotSize * i
-                                "
-                                :x2="
-                                    xyChart.drawingArea.left +
-                                    xyChart.slotSize * i
-                                "
+                                :x2="xyChart.drawingArea.left"
                                 :y1="xyChart.drawingArea.top"
                                 :y2="xyChart.drawingArea.bottom"
-                                :stroke="FINAL_CONFIG.xyGridStroke"
-                                :stroke-width="FINAL_CONFIG.xyGridStrokeWidth"
-                                stroke-linecap="round"
-                            />
-                        </template>
-                    </g>
-                    <g class="line-axis" v-if="FINAL_CONFIG.xyShowAxis">
-                        <line
-                            :data-cy="
-                                isDev ? xyChartKind + '-y-axis' : undefined
-                            "
-                            :x1="xyChart.drawingArea.left"
-                            :x2="xyChart.drawingArea.left"
-                            :y1="xyChart.drawingArea.top"
-                            :y2="xyChart.drawingArea.bottom"
-                            :stroke="FINAL_CONFIG.xyAxisStroke"
-                            :stroke-width="FINAL_CONFIG.xyAxisStrokeWidth"
-                            stroke-linecap="round"
-                        />
-                        <line
-                            :data-cy="
-                                isDev ? xyChartKind + '-zero-axis' : undefined
-                            "
-                            :x1="xyChart.drawingArea.left"
-                            :x2="xyChart.drawingArea.right"
-                            :y1="
-                                isNaN(xyChart.absoluteZero)
-                                    ? xyChart.drawingArea.bottom
-                                    : xyChart.absoluteZero
-                            "
-                            :y2="
-                                isNaN(xyChart.absoluteZero)
-                                    ? xyChart.drawingArea.bottom
-                                    : xyChart.absoluteZero
-                            "
-                            :stroke="FINAL_CONFIG.xyAxisStroke"
-                            :stroke-width="FINAL_CONFIG.xyAxisStrokeWidth"
-                            stroke-linecap="round"
-                        />
-                    </g>
-                    <g
-                        class="yLabels"
-                        v-if="FINAL_CONFIG.xyShowScale"
-                        ref="scaleLabels"
-                    >
-                        <template
-                            v-for="(label, i) in xyChart.yLabels"
-                            :key="`sl_${i}`"
-                        >
-                            <path
-                                :data-cy="
-                                    isDev
-                                        ? 'scale-' + xyChartKind + '-tick'
-                                        : undefined
-                                "
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                :d="`M${label.x + 4},${label.y} ${xyChart.drawingArea.left},${label.y}`"
-                                v-if="label.y <= xyChart.drawingArea.bottom"
                                 :stroke="FINAL_CONFIG.xyAxisStroke"
                                 :stroke-width="FINAL_CONFIG.xyAxisStrokeWidth"
                                 stroke-linecap="round"
                             />
-                            <text
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                :data-cy="
-                                    isDev
-                                        ? 'scale-' + xyChartKind + '-label'
-                                        : undefined
-                                "
-                                v-if="label.y <= xyChart.drawingArea.bottom"
-                                :transform="`translate(${label.x}, ${label.y + FINAL_CONFIG.xyLabelsYFontSize / 3})`"
-                                text-anchor="end"
-                                :font-size="FINAL_CONFIG.xyLabelsYFontSize"
-                                :fill="FINAL_CONFIG.color"
-                            >
-                                {{
-                                    applyDataLabel(
-                                        FINAL_CONFIG.formatter,
-                                        label.value,
-                                        dataLabel({
-                                            p: FINAL_CONFIG.valuePrefix,
-                                            v: label.value,
-                                            s: FINAL_CONFIG.valueSuffix,
-                                            r: FINAL_CONFIG.dataLabelRoundingValue,
-                                        }),
-                                        { datapoint: label, seriesIndex: i },
-                                    )
-                                }}
-                            </text>
-                        </template>
-                    </g>
-
-                    <!-- TIME LABELS -->
-                    <g
-                        class="periodLabels"
-                        v-if="
-                            FINAL_CONFIG.xyShowScale &&
-                            FINAL_CONFIG.xyPeriods.length
-                        "
-                    >
-                        <template v-for="(_, i) in xyPeriodTicks">
                             <line
-                                v-if="
-                                    chartType === detector.chartType.BAR ||
-                                    !FINAL_CONFIG.xyPeriodsShowOnlyAtModulo ||
-                                    (FINAL_CONFIG.xyPeriodsShowOnlyAtModulo &&
-                                        i %
-                                            Math.floor(
-                                                (slicer.end - slicer.start) /
-                                                    modulo,
-                                            ) ===
-                                            0) ||
-                                    slicer.end - slicer.start <= modulo
+                                :data-cy="
+                                    isDev
+                                        ? xyChartKind + '-zero-axis'
+                                        : undefined
                                 "
-                                data-cy="period-tick"
-                                :x1="
-                                    xyChart.drawingArea.left +
-                                    xyChart.slotSize * (i + 1) -
-                                    xyChart.slotSize / 2
+                                :x1="xyChart.drawingArea.left"
+                                :x2="xyChart.drawingArea.right"
+                                :y1="
+                                    isNaN(xyChart.absoluteZero)
+                                        ? xyChart.drawingArea.bottom
+                                        : xyChart.absoluteZero
                                 "
-                                :x2="
-                                    xyChart.drawingArea.left +
-                                    xyChart.slotSize * (i + 1) -
-                                    xyChart.slotSize / 2
+                                :y2="
+                                    isNaN(xyChart.absoluteZero)
+                                        ? xyChart.drawingArea.bottom
+                                        : xyChart.absoluteZero
                                 "
-                                :y1="xyChart.drawingArea.bottom"
-                                :y2="xyChart.drawingArea.bottom + 4"
                                 :stroke="FINAL_CONFIG.xyAxisStroke"
                                 :stroke-width="FINAL_CONFIG.xyAxisStrokeWidth"
                                 stroke-linecap="round"
                             />
-                        </template>
-                        <g ref="timeLabelsEls">
+                        </g>
+                        <g
+                            class="yLabels"
+                            v-if="FINAL_CONFIG.xyShowScale"
+                            ref="scaleLabels"
+                        >
                             <template
-                                v-for="(period, i) in timeLabels.map(
-                                    (l) => l.text,
-                                )"
+                                v-for="(label, i) in xyChart.yLabels"
+                                :key="`sl_${i}`"
                             >
-                                <g
+                                <path
+                                    :data-cy="
+                                        isDev
+                                            ? 'scale-' + xyChartKind + '-tick'
+                                            : undefined
+                                    "
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            transitionEnabled &&
+                                            !labelLayoutSettling,
+                                    }"
+                                    :d="`M${label.x + 4},${label.y} ${xyChart.drawingArea.left},${label.y}`"
+                                    v-if="label.y <= xyChart.drawingArea.bottom"
+                                    :stroke="FINAL_CONFIG.xyAxisStroke"
+                                    :stroke-width="
+                                        FINAL_CONFIG.xyAxisStrokeWidth
+                                    "
+                                    stroke-linecap="round"
+                                />
+                                <text
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            transitionEnabled &&
+                                            !labelLayoutSettling,
+                                    }"
+                                    :data-cy="
+                                        isDev
+                                            ? 'scale-' + xyChartKind + '-label'
+                                            : undefined
+                                    "
+                                    v-if="label.y <= xyChart.drawingArea.bottom"
+                                    :transform="`translate(${label.x}, ${label.y + FINAL_CONFIG.xyLabelsYFontSize / 3})`"
+                                    text-anchor="end"
+                                    :font-size="FINAL_CONFIG.xyLabelsYFontSize"
+                                    :fill="FINAL_CONFIG.color"
+                                >
+                                    {{
+                                        applyDataLabel(
+                                            FINAL_CONFIG.formatter,
+                                            label.value,
+                                            dataLabel({
+                                                p: FINAL_CONFIG.valuePrefix,
+                                                v: label.value,
+                                                s: FINAL_CONFIG.valueSuffix,
+                                                r: FINAL_CONFIG.dataLabelRoundingValue,
+                                            }),
+                                            {
+                                                datapoint: label,
+                                                seriesIndex: i,
+                                            },
+                                        )
+                                    }}
+                                </text>
+                            </template>
+                        </g>
+
+                        <!-- TIME LABELS -->
+                        <g
+                            class="periodLabels"
+                            v-if="
+                                FINAL_CONFIG.xyShowScale &&
+                                FINAL_CONFIG.xyPeriods.length
+                            "
+                        >
+                            <template v-for="(_, i) in xyPeriodTicks">
+                                <line
                                     v-if="
+                                        chartType === detector.chartType.BAR ||
                                         !FINAL_CONFIG.xyPeriodsShowOnlyAtModulo ||
                                         (FINAL_CONFIG.xyPeriodsShowOnlyAtModulo &&
                                             i %
@@ -3137,201 +3125,257 @@ const annotationViewport = computed(() => {
                                                 0) ||
                                         slicer.end - slicer.start <= modulo
                                     "
+                                    data-cy="period-tick"
+                                    :x1="
+                                        xyChart.drawingArea.left +
+                                        xyChart.slotSize * (i + 1) -
+                                        xyChart.slotSize / 2
+                                    "
+                                    :x2="
+                                        xyChart.drawingArea.left +
+                                        xyChart.slotSize * (i + 1) -
+                                        xyChart.slotSize / 2
+                                    "
+                                    :y1="xyChart.drawingArea.bottom"
+                                    :y2="xyChart.drawingArea.bottom + 4"
+                                    :stroke="FINAL_CONFIG.xyAxisStroke"
+                                    :stroke-width="
+                                        FINAL_CONFIG.xyAxisStrokeWidth
+                                    "
+                                    stroke-linecap="round"
+                                />
+                            </template>
+                            <g ref="timeLabelsEls">
+                                <template
+                                    v-for="(period, i) in timeLabels.map(
+                                        (l) => l.text,
+                                    )"
                                 >
-                                    <text
-                                        class="vue-data-ui-time-label"
-                                        v-if="!String(period).includes('\n')"
-                                        data-cy="period-label"
-                                        :font-size="
-                                            FINAL_CONFIG.xyLabelsXFontSize
+                                    <g
+                                        v-if="
+                                            !FINAL_CONFIG.xyPeriodsShowOnlyAtModulo ||
+                                            (FINAL_CONFIG.xyPeriodsShowOnlyAtModulo &&
+                                                i %
+                                                    Math.floor(
+                                                        (slicer.end -
+                                                            slicer.start) /
+                                                            modulo,
+                                                    ) ===
+                                                    0) ||
+                                            slicer.end - slicer.start <= modulo
                                         "
-                                        :text-anchor="
-                                            FINAL_CONFIG.xyPeriodLabelsRotation >
-                                            0
-                                                ? 'start'
-                                                : FINAL_CONFIG.xyPeriodLabelsRotation <
-                                                    0
-                                                  ? 'end'
-                                                  : 'middle'
-                                        "
-                                        :fill="FINAL_CONFIG.color"
-                                        :transform="`translate(${xyChart.drawingArea.left + xyChart.slotSize * (i + 1) - xyChart.slotSize / 2}, ${xyChart.drawingArea.bottom + FINAL_CONFIG.xyLabelsXFontSize + 6}), rotate(${FINAL_CONFIG.xyPeriodLabelsRotation})`"
                                     >
-                                        {{ period }}
-                                    </text>
-                                    <text
-                                        v-else
-                                        class="vue-data-ui-time-label"
-                                        data-cy="period-label"
-                                        :font-size="
-                                            FINAL_CONFIG.xyLabelsXFontSize
+                                        <text
+                                            class="vue-data-ui-time-label"
+                                            v-if="
+                                                !String(period).includes('\n')
+                                            "
+                                            data-cy="period-label"
+                                            :font-size="
+                                                FINAL_CONFIG.xyLabelsXFontSize
+                                            "
+                                            :text-anchor="
+                                                FINAL_CONFIG.xyPeriodLabelsRotation >
+                                                0
+                                                    ? 'start'
+                                                    : FINAL_CONFIG.xyPeriodLabelsRotation <
+                                                        0
+                                                      ? 'end'
+                                                      : 'middle'
+                                            "
+                                            :fill="FINAL_CONFIG.color"
+                                            :transform="`translate(${xyChart.drawingArea.left + xyChart.slotSize * (i + 1) - xyChart.slotSize / 2}, ${xyChart.drawingArea.bottom + FINAL_CONFIG.xyLabelsXFontSize + 6}), rotate(${FINAL_CONFIG.xyPeriodLabelsRotation})`"
+                                        >
+                                            {{ period }}
+                                        </text>
+                                        <text
+                                            v-else
+                                            class="vue-data-ui-time-label"
+                                            data-cy="period-label"
+                                            :font-size="
+                                                FINAL_CONFIG.xyLabelsXFontSize
+                                            "
+                                            :text-anchor="
+                                                FINAL_CONFIG.xyPeriodLabelsRotation >
+                                                0
+                                                    ? 'start'
+                                                    : FINAL_CONFIG.xyPeriodLabelsRotation <
+                                                        0
+                                                      ? 'end'
+                                                      : 'middle'
+                                            "
+                                            :fill="FINAL_CONFIG.color"
+                                            :transform="`translate(${xyChart.drawingArea.left + xyChart.slotSize * (i + 1) - xyChart.slotSize / 2}, ${xyChart.drawingArea.bottom + FINAL_CONFIG.xyLabelsXFontSize + 6}), rotate(${FINAL_CONFIG.xyPeriodLabelsRotation})`"
+                                            v-html="
+                                                createTSpansFromLineBreaksOnX({
+                                                    content: String(period),
+                                                    fontSize:
+                                                        FINAL_CONFIG.xyLabelsXFontSize,
+                                                    fill: FINAL_CONFIG.color,
+                                                    x: 0,
+                                                    y: 0,
+                                                })
+                                            "
+                                        />
+                                    </g>
+                                </template>
+                            </g>
+                        </g>
+                    </template>
+                </XyRenderLayer>
+
+                <XyRenderLayer>
+                    <template v-if="chartType === detector.chartType.LINE">
+                        <g class="plots">
+                            <template
+                                v-for="(ds, i) in line.dataset"
+                                :key="`serie_${ds.id}`"
+                            >
+                                <g class="line-plot-series">
+                                    <path
+                                        data-cy="datapoint-line-wrapper"
+                                        :d="linePaths.get(ds)"
+                                        :stroke="FINAL_CONFIG.backgroundColor"
+                                        :stroke-width="
+                                            FINAL_CONFIG.lineStrokeWidth + 1
                                         "
-                                        :text-anchor="
-                                            FINAL_CONFIG.xyPeriodLabelsRotation >
-                                            0
-                                                ? 'start'
-                                                : FINAL_CONFIG.xyPeriodLabelsRotation <
-                                                    0
-                                                  ? 'end'
-                                                  : 'middle'
-                                        "
-                                        :fill="FINAL_CONFIG.color"
-                                        :transform="`translate(${xyChart.drawingArea.left + xyChart.slotSize * (i + 1) - xyChart.slotSize / 2}, ${xyChart.drawingArea.bottom + FINAL_CONFIG.xyLabelsXFontSize + 6}), rotate(${FINAL_CONFIG.xyPeriodLabelsRotation})`"
-                                        v-html="
-                                            createTSpansFromLineBreaksOnX({
-                                                content: String(period),
-                                                fontSize:
-                                                    FINAL_CONFIG.xyLabelsXFontSize,
-                                                fill: FINAL_CONFIG.color,
-                                                x: 0,
-                                                y: 0,
-                                            })
-                                        "
+                                        stroke-linecap="round"
+                                        fill="none"
+                                        :class="{
+                                            'vue-data-ui-transition':
+                                                transitionEnabled &&
+                                                !labelLayoutSettling,
+                                        }"
                                     />
+                                    <path
+                                        data-cy="datapoint-line"
+                                        :d="linePaths.get(ds)"
+                                        :stroke="ds.color"
+                                        :stroke-width="
+                                            FINAL_CONFIG.lineStrokeWidth
+                                        "
+                                        stroke-linecap="round"
+                                        fill="none"
+                                        :class="{
+                                            'vue-data-ui-transition':
+                                                transitionEnabled &&
+                                                !labelLayoutSettling,
+                                        }"
+                                        :style="{
+                                            transition:
+                                                loading ||
+                                                !FINAL_CONFIG.lineSmooth
+                                                    ? undefined
+                                                    : 'all 0.2s ease-in-out',
+                                        }"
+                                    ></path>
+                                    <template
+                                        v-for="(plot, j) in ds.coordinates"
+                                        :key="`dp_${ds.id}_${j + slicer.start}`"
+                                    >
+                                        <circle
+                                            data-cy="datapoint-plot"
+                                            :cx="plot.x"
+                                            :cy="checkNaN(plot.y)"
+                                            :r="3"
+                                            :fill="ds.color"
+                                            :stroke="
+                                                FINAL_CONFIG.backgroundColor
+                                            "
+                                            stroke-width="0.5"
+                                            :class="{
+                                                'vue-ui-quick-chart-plot': true,
+                                                'vue-data-ui-transition':
+                                                    transitionEnabled &&
+                                                    !labelLayoutSettling,
+                                            }"
+                                        />
+                                    </template>
                                 </g>
                             </template>
                         </g>
-                    </g>
-                </template>
+                    </template>
 
-                <template v-if="chartType === detector.chartType.LINE">
-                    <g class="plots">
-                        <template
-                            v-for="(ds, i) in line.dataset"
-                            :key="`serie_${ds.id}`"
-                        >
-                            <g class="line-plot-series">
-                                <path
-                                    data-cy="datapoint-line-wrapper"
-                                    :d="getLinePath(ds)"
-                                    :stroke="FINAL_CONFIG.backgroundColor"
-                                    :stroke-width="
-                                        FINAL_CONFIG.lineStrokeWidth + 1
+                    <template v-if="chartType === detector.chartType.BAR">
+                        <g class="plots">
+                            <template v-for="(ds, i) in bar.dataset">
+                                <rect
+                                    data-cy="datapoint-bar"
+                                    v-for="(plot, j) in ds.coordinates"
+                                    :x="plot.x"
+                                    :width="
+                                        plot.width <= 0 ? 0.00001 : plot.width
                                     "
+                                    :height="
+                                        checkNaN(
+                                            plot.height <= 0
+                                                ? 0.00001
+                                                : plot.height,
+                                        )
+                                    "
+                                    :y="checkNaN(plot.y)"
+                                    :fill="ds.color"
+                                    :stroke="FINAL_CONFIG.backgroundColor"
+                                    :stroke-width="FINAL_CONFIG.barStrokeWidth"
                                     stroke-linecap="round"
-                                    fill="none"
                                     :class="{
                                         'vue-data-ui-transition':
                                             transitionEnabled &&
                                             !labelLayoutSettling,
                                     }"
                                 />
-                                <path
-                                    data-cy="datapoint-line"
-                                    :d="getLinePath(ds)"
-                                    :stroke="ds.color"
-                                    :stroke-width="FINAL_CONFIG.lineStrokeWidth"
-                                    stroke-linecap="round"
-                                    fill="none"
+                            </template>
+                        </g>
+                    </template>
+                </XyRenderLayer>
+                <template v-if="xyChart">
+                    <XyRenderLayer>
+                        <g
+                            class="dataLabels"
+                            v-if="FINAL_CONFIG.showDataLabels"
+                        >
+                            <template
+                                v-for="(ds, i) in xyChart.dataset"
+                                :key="`ds_${ds.id}`"
+                            >
+                                <text
                                     :class="{
+                                        'vue-ui-quick-chart-label':
+                                            chartType ===
+                                            detector.chartType.LINE,
                                         'vue-data-ui-transition':
                                             transitionEnabled &&
                                             !labelLayoutSettling,
                                     }"
-                                    :style="{
-                                        transition:
-                                            loading || !FINAL_CONFIG.lineSmooth
-                                                ? undefined
-                                                : 'all 0.2s ease-in-out',
-                                    }"
-                                ></path>
-                                <template
+                                    data-cy="datapoint-label"
                                     v-for="(plot, j) in ds.coordinates"
-                                    :key="`dp_${ds.id}_${j + slicer.start}`"
+                                    :key="
+                                        chartType === detector.chartType.LINE
+                                            ? `plot_${ds.id}_${j + slicer.start}`
+                                            : `plot_${j + slicer.start}`
+                                    "
+                                    text-anchor="middle"
+                                    :font-size="FINAL_CONFIG.dataLabelFontSize"
+                                    :fill="ds.color"
+                                    :transform="`translate(${chartType === detector.chartType.BAR ? plot.x + plot.width / 2 : plot.x}, ${checkNaN(plot.y) - FINAL_CONFIG.dataLabelFontSize / 2})`"
                                 >
-                                    <circle
-                                        data-cy="datapoint-plot"
-                                        :cx="plot.x"
-                                        :cy="checkNaN(plot.y)"
-                                        :r="3"
-                                        :fill="ds.color"
-                                        :stroke="FINAL_CONFIG.backgroundColor"
-                                        stroke-width="0.5"
-                                        :class="{
-                                            'vue-ui-quick-chart-plot': true,
-                                            'vue-data-ui-transition':
-                                                transitionEnabled &&
-                                                !labelLayoutSettling,
-                                        }"
-                                    />
-                                </template>
-                            </g>
-                        </template>
-                    </g>
-                </template>
-
-                <template v-if="chartType === detector.chartType.BAR">
-                    <g class="plots">
-                        <template v-for="(ds, i) in bar.dataset">
-                            <rect
-                                data-cy="datapoint-bar"
-                                v-for="(plot, j) in ds.coordinates"
-                                :x="plot.x"
-                                :width="plot.width <= 0 ? 0.00001 : plot.width"
-                                :height="
-                                    checkNaN(
-                                        plot.height <= 0
-                                            ? 0.00001
-                                            : plot.height,
-                                    )
-                                "
-                                :y="checkNaN(plot.y)"
-                                :fill="ds.color"
-                                :stroke="FINAL_CONFIG.backgroundColor"
-                                :stroke-width="FINAL_CONFIG.barStrokeWidth"
-                                stroke-linecap="round"
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                            />
-                        </template>
-                    </g>
-                </template>
-
-                <template v-if="xyChart">
-                    <g class="dataLabels" v-if="FINAL_CONFIG.showDataLabels">
-                        <template
-                            v-for="(ds, i) in xyChart.dataset"
-                            :key="`ds_${ds.id}`"
-                        >
-                            <text
-                                :class="{
-                                    'vue-ui-quick-chart-label':
-                                        chartType === detector.chartType.LINE,
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                data-cy="datapoint-label"
-                                v-for="(plot, j) in ds.coordinates"
-                                :key="
-                                    chartType === detector.chartType.LINE
-                                        ? `plot_${ds.id}_${j + slicer.start}`
-                                        : `plot_${j + slicer.start}`
-                                "
-                                text-anchor="middle"
-                                :font-size="FINAL_CONFIG.dataLabelFontSize"
-                                :fill="ds.color"
-                                :transform="`translate(${chartType === detector.chartType.BAR ? plot.x + plot.width / 2 : plot.x}, ${checkNaN(plot.y) - FINAL_CONFIG.dataLabelFontSize / 2})`"
-                            >
-                                {{
-                                    applyDataLabel(
-                                        FINAL_CONFIG.formatter,
-                                        checkNaN(plot.value),
-                                        dataLabel({
-                                            p: FINAL_CONFIG.valuePrefix,
-                                            v: checkNaN(plot.value),
-                                            s: FINAL_CONFIG.valueSuffix,
-                                            r: FINAL_CONFIG.dataLabelRoundingValue,
-                                        }),
-                                        { datapoint: plot, seriesIndex: j },
-                                    )
-                                }}
-                            </text>
-                        </template>
-                    </g>
+                                    {{
+                                        applyDataLabel(
+                                            FINAL_CONFIG.formatter,
+                                            checkNaN(plot.value),
+                                            dataLabel({
+                                                p: FINAL_CONFIG.valuePrefix,
+                                                v: checkNaN(plot.value),
+                                                s: FINAL_CONFIG.valueSuffix,
+                                                r: FINAL_CONFIG.dataLabelRoundingValue,
+                                            }),
+                                            { datapoint: plot, seriesIndex: j },
+                                        )
+                                    }}
+                                </text>
+                            </template>
+                        </g>
+                    </XyRenderLayer>
                     <g
                         class="tooltip-traps"
                         v-if="

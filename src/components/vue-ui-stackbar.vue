@@ -83,6 +83,7 @@ import BaseScanner from '../atoms/BaseScanner.vue';
 import A11yDataTable from '../atoms/A11yDataTable.vue';
 import SlicerPreview from '../atoms/SlicerPreview.vue';
 import DefGrad from '../atoms/DefGrad.vue';
+import XyRenderLayer from '../atoms/XyRenderLayer.vue';
 
 const Tooltip = defineAsyncComponent(() => import('../atoms/Tooltip.vue'));
 const BaseIcon = defineAsyncComponent(() => import('../atoms/BaseIcon.vue'));
@@ -1948,7 +1949,10 @@ const {
             : null,
 });
 const displayedTimeLabels = computed(() => {
-    return getDisplayedTimeLabels(trapIndex.value);
+    // Selection only affects labels in this mode. Do not track it otherwise.
+    return getDisplayedTimeLabels(
+        cfgTimeLabels.value.showOnlyFirstAndLast ? trapIndex.value : null,
+    );
 });
 
 // Hover state must not participate in chart layout measurement.
@@ -4423,79 +4427,76 @@ const annotationViewport = computed(() => {
                     />
                 </defs>
 
-                <g
-                    v-for="group in barRenderGroups"
-                    :key="group.key"
-                    :clip-path="
-                        perspectiveDepth
-                            ? `url(#stackbar-plot-clip-${uid})`
-                            : undefined
-                    "
-                >
+                <!-- $slots is not reactive: the prop refreshes the layer when the slot is toggled -->
+                <XyRenderLayer :pattern="!!$slots.pattern">
                     <g
-                        v-if="group.faces?.length"
-                        aria-hidden="true"
-                        pointer-events="none"
+                        v-for="group in barRenderGroups"
+                        :key="group.key"
+                        :clip-path="
+                            perspectiveDepth
+                                ? `url(#stackbar-plot-clip-${uid})`
+                                : undefined
+                        "
                     >
                         <g
-                            v-for="face in group.faces"
-                            :key="face.id"
-                            class="stackbar-perspective-face"
-                            :visibility="face.visible ? undefined : 'hidden'"
+                            v-if="group.faces?.length"
+                            aria-hidden="true"
+                            pointer-events="none"
                         >
-                            <clipPath v-if="face.strokeWidth > 0" :id="face.id">
-                                <path :d="face.d" :class="barTransitionClass" />
-                            </clipPath>
-                            <path
-                                :data-cy="
-                                    face.visible
-                                        ? `stackbar-perspective-${face.type}`
-                                        : undefined
+                            <g
+                                v-for="face in group.faces"
+                                :key="face.id"
+                                class="stackbar-perspective-face"
+                                :visibility="
+                                    face.visible ? undefined : 'hidden'
                                 "
-                                :d="face.d"
-                                :class="barTransitionClass"
-                                :fill="face.fill"
-                                :stroke="face.stroke"
-                                :stroke-width="face.strokeWidth"
-                                :clip-path="
-                                    face.strokeWidth > 0
-                                        ? `url(#${face.id})`
-                                        : undefined
-                                "
-                            />
-                            <template v-if="face.floorClip">
-                                <clipPath :id="`${face.id}-floor`">
+                            >
+                                <clipPath
+                                    v-if="face.strokeWidth > 0"
+                                    :id="face.id"
+                                >
                                     <path
-                                        :d="face.floorClip"
+                                        :d="face.d"
                                         :class="barTransitionClass"
                                     />
                                 </clipPath>
                                 <path
                                     :data-cy="
                                         face.visible
-                                            ? 'stackbar-perspective-floor-tint'
+                                            ? `stackbar-perspective-${face.type}`
                                             : undefined
                                     "
-                                    v-bind="perspectiveFloor.attrs"
+                                    :d="face.d"
                                     :class="barTransitionClass"
-                                    :clip-path="`url(#${face.id}-floor)`"
+                                    :fill="face.fill"
+                                    :stroke="face.stroke"
+                                    :stroke-width="face.strokeWidth"
+                                    :clip-path="
+                                        face.strokeWidth > 0
+                                            ? `url(#${face.id})`
+                                            : undefined
+                                    "
                                 />
-                            </template>
+                                <template v-if="face.floorClip">
+                                    <clipPath :id="`${face.id}-floor`">
+                                        <path
+                                            :d="face.floorClip"
+                                            :class="barTransitionClass"
+                                        />
+                                    </clipPath>
+                                    <path
+                                        :data-cy="
+                                            face.visible
+                                                ? 'stackbar-perspective-floor-tint'
+                                                : undefined
+                                        "
+                                        v-bind="perspectiveFloor.attrs"
+                                        :class="barTransitionClass"
+                                        :clip-path="`url(#${face.id}-floor)`"
+                                    />
+                                </template>
+                            </g>
                         </g>
-                    </g>
-                    <rect
-                        v-for="{ dp, rect, index, visible } in group.segments"
-                        :key="`stackbar-rect-${dp.rectKeys[index]}`"
-                        :data-cy="
-                            isWaterfall ? 'waterfall-segment' : 'stackbar-rect'
-                        "
-                        v-show="visible"
-                        v-bind="{ ...rect, ...barFrontStyle }"
-                        :clip-path="getStackClipPath(index)"
-                        :fill="getWaterfallFill(dp, index)"
-                        :class="barTransitionClass"
-                    />
-                    <g v-if="$slots.pattern">
                         <rect
                             v-for="{
                                 dp,
@@ -4503,39 +4504,59 @@ const annotationViewport = computed(() => {
                                 index,
                                 visible,
                             } in group.segments"
-                            :key="`stackbar-pattern-rect-${dp.rectKeys[index]}`"
+                            :key="`stackbar-rect-${dp.rectKeys[index]}`"
+                            :data-cy="
+                                isWaterfall
+                                    ? 'waterfall-segment'
+                                    : 'stackbar-rect'
+                            "
                             v-show="visible"
                             v-bind="{ ...rect, ...barFrontStyle }"
                             :clip-path="getStackClipPath(index)"
-                            :fill="`url(#pattern_${uid}_${dp.absoluteIndex})`"
+                            :fill="getWaterfallFill(dp, index)"
                             :class="barTransitionClass"
                         />
+                        <g v-if="$slots.pattern">
+                            <rect
+                                v-for="{
+                                    dp,
+                                    rect,
+                                    index,
+                                    visible,
+                                } in group.segments"
+                                :key="`stackbar-pattern-rect-${dp.rectKeys[index]}`"
+                                v-show="visible"
+                                v-bind="{ ...rect, ...barFrontStyle }"
+                                :clip-path="getStackClipPath(index)"
+                                :fill="`url(#pattern_${uid}_${dp.absoluteIndex})`"
+                                :class="barTransitionClass"
+                            />
+                        </g>
                     </g>
-                </g>
 
-                <!-- Connectors are drawn on top of the bars. Their endpoints
+                    <!-- Connectors are drawn on top of the bars. Their endpoints
                      follow the actual rounded silhouette at the balance level. -->
-                <g
-                    v-if="isWaterfall && cfgWaterfall.connectors.show"
-                    data-cy="waterfall-connectors"
-                    style="pointer-events: none"
-                >
-                    <line
-                        v-for="link in waterfallConnectors"
-                        :key="`waterfall-link-${link.key}`"
-                        :x1="link.x1"
-                        :y1="link.y1"
-                        :x2="link.x2"
-                        :y2="link.y2"
-                        :stroke="cfgWaterfall.connectors.stroke"
-                        :stroke-width="cfgWaterfall.connectors.strokeWidth"
-                        :stroke-dasharray="
-                            cfgWaterfall.connectors.strokeDasharray
-                        "
-                        stroke-linecap="round"
-                    />
-                </g>
-
+                    <g
+                        v-if="isWaterfall && cfgWaterfall.connectors.show"
+                        data-cy="waterfall-connectors"
+                        style="pointer-events: none"
+                    >
+                        <line
+                            v-for="link in waterfallConnectors"
+                            :key="`waterfall-link-${link.key}`"
+                            :x1="link.x1"
+                            :y1="link.y1"
+                            :x2="link.x2"
+                            :y2="link.y2"
+                            :stroke="cfgWaterfall.connectors.stroke"
+                            :stroke-width="cfgWaterfall.connectors.strokeWidth"
+                            :stroke-dasharray="
+                                cfgWaterfall.connectors.strokeDasharray
+                            "
+                            stroke-linecap="round"
+                        />
+                    </g>
+                </XyRenderLayer>
                 <!-- X AXIS -->
                 <line
                     data-cy="line-axis-x"
@@ -4603,227 +4624,241 @@ const annotationViewport = computed(() => {
                     {{ cfgGrid.y.axisName.text }}
                 </text>
 
-                <!-- RECT DATA LABELS (vertical mode) -->
-                <template
-                    v-if="
-                        mutableConfig.dataLabels.show &&
-                        FINAL_CONFIG.orientation === 'vertical'
-                    "
-                >
-                    <g v-for="(dp, i) in formattedDataset" :key="`dp_${dp.id}`">
-                        <!-- RECT LABELS -->
-                        <template
-                            v-for="(rect, j) in dp.x"
-                            :key="`rect_${dp.id}_${slicer.start + j}`"
-                        >
-                            <text
-                                data-cy="label-datapoint"
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                v-if="
-                                    isWaterfall
-                                        ? canShowWaterfallSegmentLabel(dp, j)
-                                        : isLabelDisplayed(
-                                              dp.series[j],
-                                              dp.proportions[j],
-                                          )
-                                "
-                                :transform="`translate(${rect + barThickness / 2}, ${dp.y[j] + dp.height[j] / 2 + segmentLabelConfig.fontSize / 3})`"
-                                v-bind="getSegmentLabelStyle(dp, j)"
-                                text-anchor="middle"
-                            >
-                                {{
-                                    isWaterfall
-                                        ? formatWaterfallSegmentLabel(dp, j)
-                                        : cfgBars.showDistributedPercentage &&
-                                            cfgBars.distributed
-                                          ? barDataLabelPercentage(
-                                                dp.proportions[j] * 100,
-                                                dp,
-                                                i,
-                                                j,
-                                            )
-                                          : barDataLabel(
-                                                dp.series[j],
-                                                dp,
-                                                i,
-                                                j,
-                                                dp.signedSeries[j],
-                                            )
-                                }}
-                            </text>
-                        </template>
-                    </g>
-
-                    <!-- RECT TOTAL LABELS -->
-                    <g
+                <XyRenderLayer>
+                    <!-- RECT DATA LABELS (vertical mode) -->
+                    <template
                         v-if="
-                            !isWaterfall &&
-                            cfgBars.totalValues.show &&
-                            formattedDataset.length > 1
+                            mutableConfig.dataLabels.show &&
+                            FINAL_CONFIG.orientation === 'vertical'
                         "
                     >
-                        <template
-                            v-for="(total, i) in totalLabels"
-                            :key="`tl_${i + slicer.start}`"
+                        <g
+                            v-for="(dp, i) in formattedDataset"
+                            :key="`dp_${dp.id}`"
                         >
-                            <text
-                                data-cy="label-total"
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                v-if="
-                                    cfgBars.dataLabels.hideEmptyValues
-                                        ? total.value !== 0
-                                        : true
-                                "
-                                :transform="`translate(${drawingArea.left + barSlot * i + barSlot / 2}, ${placeLabelTotalY(i)})`"
-                                text-anchor="middle"
-                                :font-size="cfgBars.totalValues.fontSize"
-                                :font-weight="
-                                    cfgBars.totalValues.bold ? 'bold' : 'normal'
-                                "
-                                :fill="cfgBars.totalValues.color"
+                            <!-- RECT LABELS -->
+                            <template
+                                v-for="(rect, j) in dp.x"
+                                :key="`rect_${dp.id}_${slicer.start + j}`"
                             >
-                                {{
-                                    barDataLabel(
-                                        total.value,
-                                        total,
-                                        i,
-                                        total.sign,
-                                    )
-                                }}
-                            </text>
-                        </template>
-                    </g>
-                </template>
+                                <text
+                                    data-cy="label-datapoint"
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            transitionEnabled &&
+                                            !labelLayoutSettling,
+                                    }"
+                                    v-if="
+                                        isWaterfall
+                                            ? canShowWaterfallSegmentLabel(
+                                                  dp,
+                                                  j,
+                                              )
+                                            : isLabelDisplayed(
+                                                  dp.series[j],
+                                                  dp.proportions[j],
+                                              )
+                                    "
+                                    :transform="`translate(${rect + barThickness / 2}, ${dp.y[j] + dp.height[j] / 2 + segmentLabelConfig.fontSize / 3})`"
+                                    v-bind="getSegmentLabelStyle(dp, j)"
+                                    text-anchor="middle"
+                                >
+                                    {{
+                                        isWaterfall
+                                            ? formatWaterfallSegmentLabel(dp, j)
+                                            : cfgBars.showDistributedPercentage &&
+                                                cfgBars.distributed
+                                              ? barDataLabelPercentage(
+                                                    dp.proportions[j] * 100,
+                                                    dp,
+                                                    i,
+                                                    j,
+                                                )
+                                              : barDataLabel(
+                                                    dp.series[j],
+                                                    dp,
+                                                    i,
+                                                    j,
+                                                    dp.signedSeries[j],
+                                                )
+                                    }}
+                                </text>
+                            </template>
+                        </g>
 
-                <!-- RECT DATA LABELS (horizontal mode) -->
-                <template
-                    v-if="
-                        mutableConfig.dataLabels.show &&
-                        FINAL_CONFIG.orientation === 'horizontal'
-                    "
-                >
-                    <g v-for="(dp, i) in formattedDataset">
-                        <!-- RECT LABELS -->
-                        <template v-for="(rect, j) in dp.horizontal_x">
-                            <text
-                                data-cy="label-datapoint"
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                v-if="
-                                    isWaterfall
-                                        ? canShowWaterfallSegmentLabel(dp, j)
-                                        : isLabelDisplayed(
-                                              dp.series[j],
-                                              dp.proportions[j],
-                                          )
-                                "
-                                :transform="`translate(${rect + (dp.horizontal_width[j] < 0 ? 0.0001 : dp.horizontal_width[j]) / 2}, ${dp.horizontal_y[j] + barThickness / 2 + segmentLabelConfig.fontSize / 3})`"
-                                v-bind="getSegmentLabelStyle(dp, j)"
-                                text-anchor="middle"
+                        <!-- RECT TOTAL LABELS -->
+                        <g
+                            v-if="
+                                !isWaterfall &&
+                                cfgBars.totalValues.show &&
+                                formattedDataset.length > 1
+                            "
+                        >
+                            <template
+                                v-for="(total, i) in totalLabels"
+                                :key="`tl_${i + slicer.start}`"
                             >
-                                {{
-                                    isWaterfall
-                                        ? formatWaterfallSegmentLabel(dp, j)
-                                        : cfgBars.showDistributedPercentage &&
-                                            cfgBars.distributed
-                                          ? barDataLabelPercentage(
-                                                dp.proportions[j] * 100,
-                                                dp,
-                                                i,
-                                                j,
-                                            )
-                                          : barDataLabel(
-                                                dp.series[j],
-                                                dp,
-                                                i,
-                                                j,
-                                                dp.signedSeries[j],
-                                            )
-                                }}
-                            </text>
-                        </template>
-                    </g>
-                    <!-- RECT TOTAL LABELS -->
-                    <g
-                        ref="sumRight"
+                                <text
+                                    data-cy="label-total"
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            transitionEnabled &&
+                                            !labelLayoutSettling,
+                                    }"
+                                    v-if="
+                                        cfgBars.dataLabels.hideEmptyValues
+                                            ? total.value !== 0
+                                            : true
+                                    "
+                                    :transform="`translate(${drawingArea.left + barSlot * i + barSlot / 2}, ${placeLabelTotalY(i)})`"
+                                    text-anchor="middle"
+                                    :font-size="cfgBars.totalValues.fontSize"
+                                    :font-weight="
+                                        cfgBars.totalValues.bold
+                                            ? 'bold'
+                                            : 'normal'
+                                    "
+                                    :fill="cfgBars.totalValues.color"
+                                >
+                                    {{
+                                        barDataLabel(
+                                            total.value,
+                                            total,
+                                            i,
+                                            total.sign,
+                                        )
+                                    }}
+                                </text>
+                            </template>
+                        </g>
+                    </template>
+
+                    <!-- RECT DATA LABELS (horizontal mode) -->
+                    <template
                         v-if="
-                            !isWaterfall &&
-                            cfgBars.totalValues.show &&
-                            formattedDataset.length > 1
+                            mutableConfig.dataLabels.show &&
+                            FINAL_CONFIG.orientation === 'horizontal'
                         "
                     >
-                        <template v-for="(total, i) in totalLabels">
-                            <text
-                                data-cy="label-total"
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                v-if="
-                                    cfgBars.dataLabels.hideEmptyValues
-                                        ? total.value !== 0
-                                        : true
-                                "
-                                :transform="`translate(${placeLabelTotalX(i)}, ${drawingArea.top + barSlot * i + barSlot / 2 + cfgBars.totalValues.fontSize / 3})`"
-                                text-anchor="start"
-                                :font-size="cfgBars.totalValues.fontSize"
-                                :font-weight="
-                                    cfgBars.totalValues.bold ? 'bold' : 'normal'
-                                "
-                                :fill="cfgBars.totalValues.color"
-                            >
-                                {{
-                                    barDataLabel(
-                                        total.value,
-                                        total,
-                                        i,
-                                        total.sign,
-                                    )
-                                }}
-                            </text>
-                        </template>
-                    </g>
-                </template>
+                        <g v-for="(dp, i) in formattedDataset">
+                            <!-- RECT LABELS -->
+                            <template v-for="(rect, j) in dp.horizontal_x">
+                                <text
+                                    data-cy="label-datapoint"
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            transitionEnabled &&
+                                            !labelLayoutSettling,
+                                    }"
+                                    v-if="
+                                        isWaterfall
+                                            ? canShowWaterfallSegmentLabel(
+                                                  dp,
+                                                  j,
+                                              )
+                                            : isLabelDisplayed(
+                                                  dp.series[j],
+                                                  dp.proportions[j],
+                                              )
+                                    "
+                                    :transform="`translate(${rect + (dp.horizontal_width[j] < 0 ? 0.0001 : dp.horizontal_width[j]) / 2}, ${dp.horizontal_y[j] + barThickness / 2 + segmentLabelConfig.fontSize / 3})`"
+                                    v-bind="getSegmentLabelStyle(dp, j)"
+                                    text-anchor="middle"
+                                >
+                                    {{
+                                        isWaterfall
+                                            ? formatWaterfallSegmentLabel(dp, j)
+                                            : cfgBars.showDistributedPercentage &&
+                                                cfgBars.distributed
+                                              ? barDataLabelPercentage(
+                                                    dp.proportions[j] * 100,
+                                                    dp,
+                                                    i,
+                                                    j,
+                                                )
+                                              : barDataLabel(
+                                                    dp.series[j],
+                                                    dp,
+                                                    i,
+                                                    j,
+                                                    dp.signedSeries[j],
+                                                )
+                                    }}
+                                </text>
+                            </template>
+                        </g>
+                        <!-- RECT TOTAL LABELS -->
+                        <g
+                            ref="sumRight"
+                            v-if="
+                                !isWaterfall &&
+                                cfgBars.totalValues.show &&
+                                formattedDataset.length > 1
+                            "
+                        >
+                            <template v-for="(total, i) in totalLabels">
+                                <text
+                                    data-cy="label-total"
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            transitionEnabled &&
+                                            !labelLayoutSettling,
+                                    }"
+                                    v-if="
+                                        cfgBars.dataLabels.hideEmptyValues
+                                            ? total.value !== 0
+                                            : true
+                                    "
+                                    :transform="`translate(${placeLabelTotalX(i)}, ${drawingArea.top + barSlot * i + barSlot / 2 + cfgBars.totalValues.fontSize / 3})`"
+                                    text-anchor="start"
+                                    :font-size="cfgBars.totalValues.fontSize"
+                                    :font-weight="
+                                        cfgBars.totalValues.bold
+                                            ? 'bold'
+                                            : 'normal'
+                                    "
+                                    :fill="cfgBars.totalValues.color"
+                                >
+                                    {{
+                                        barDataLabel(
+                                            total.value,
+                                            total,
+                                            i,
+                                            total.sign,
+                                        )
+                                    }}
+                                </text>
+                            </template>
+                        </g>
+                    </template>
 
-                <!-- Waterfall totals/step deltas; placement depends on
+                    <!-- Waterfall totals/step deltas; placement depends on
                      whether the step is increasing, decreasing, or absolute. -->
-                <g
-                    v-if="
-                        isWaterfall &&
-                        cfgWaterfall.stepLabels.show &&
-                        mutableConfig.dataLabels.show
-                    "
-                    data-cy="waterfall-step-labels"
-                    style="pointer-events: none"
-                >
-                    <text
-                        v-for="item in waterfallStepAnnotations"
-                        :key="`wf-step-label-${item.key}`"
-                        :x="item.x"
-                        :y="item.y"
-                        :text-anchor="item.anchor"
-                        :font-size="cfgWaterfall.stepLabels.fontSize"
-                        :font-weight="
-                            cfgWaterfall.stepLabels.bold ? 'bold' : 'normal'
+                    <g
+                        v-if="
+                            isWaterfall &&
+                            cfgWaterfall.stepLabels.show &&
+                            mutableConfig.dataLabels.show
                         "
-                        :fill="cfgWaterfall.stepLabels.color"
+                        data-cy="waterfall-step-labels"
+                        style="pointer-events: none"
                     >
-                        {{ item.text }}
-                    </text>
-                </g>
-
+                        <text
+                            v-for="item in waterfallStepAnnotations"
+                            :key="`wf-step-label-${item.key}`"
+                            :x="item.x"
+                            :y="item.y"
+                            :text-anchor="item.anchor"
+                            :font-size="cfgWaterfall.stepLabels.fontSize"
+                            :font-weight="
+                                cfgWaterfall.stepLabels.bold ? 'bold' : 'normal'
+                            "
+                            :fill="cfgWaterfall.stepLabels.color"
+                        >
+                            {{ item.text }}
+                        </text>
+                    </g>
+                </XyRenderLayer>
                 <!-- SCALE LABELS (vertical mode) -->
                 <template
                     v-if="
@@ -5342,7 +5377,11 @@ const annotationViewport = computed(() => {
                 cfgChart.zoom.startIndex !== null ? cfgChart.zoom.startIndex : 0
             "
             :selectColor="cfgChart.zoom.highlightColor"
-            :selectedSeries="datapointsForSlicerCustomFormat"
+            :selectedSeries="
+                isFunction(cfgChart.zoom.customFormat)
+                    ? datapointsForSlicerCustomFormat
+                    : []
+            "
             :smoothMinimap="false"
             :start="slicer.start"
             :textColor="cfgChart.color"

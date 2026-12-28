@@ -30,12 +30,11 @@ export async function useTimeLabels({
         return out;
     }
 
-    const formattedValues = values.map((v) => {
+    const window = values.slice(sliceStart, sliceEnd).map((v) => {
         const f = new Date(v).getTime();
         return isNaN(f) ? v : f;
     });
 
-    const window = formattedValues.slice(sliceStart, sliceEnd);
     if (window.length === 0) return [];
     const minX = window[0],
         maxX = window[window.length - 1];

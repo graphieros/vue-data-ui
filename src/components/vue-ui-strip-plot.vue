@@ -869,9 +869,13 @@ function getPackedXOffsets(plots) {
     const placed = [];
 
     plots.forEach((plot, plotIndex) => {
+        // Plots further than minDistance vertically can never overlap.
+        const near = placed.filter(
+            (placedPlot) => !(Math.abs(plot.y - placedPlot.y) >= minDistance),
+        );
         const offset =
             candidates.find((candidate) => {
-                return placed.every((placedPlot) => {
+                return near.every((placedPlot) => {
                     const dx = candidate - placedPlot.offset;
                     const dy = plot.y - placedPlot.y;
                     return Math.hypot(dx, dy) >= minDistance;

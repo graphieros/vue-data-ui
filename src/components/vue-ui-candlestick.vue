@@ -70,6 +70,7 @@ import BaseScanner from '../atoms/BaseScanner.vue';
 import A11yDataTable from '../atoms/A11yDataTable.vue';
 import SlicerPreview from '../atoms/SlicerPreview.vue'; // Must be ready in responsive mode
 import DefGrad from '../atoms/DefGrad.vue';
+import XyRenderLayer from '../atoms/XyRenderLayer.vue';
 
 const BaseIcon = defineAsyncComponent(() => import('../atoms/BaseIcon.vue'));
 const Tooltip = defineAsyncComponent(() => import('../atoms/Tooltip.vue'));
@@ -1293,7 +1294,8 @@ const displayedTimeLabels = computed(() => {
     const cfg = gridCfg.value.xAxis.dataLabels;
 
     const start = slicer.value.start ?? 0;
-    const sel = hoveredIndex.value;
+    // Selection only affects labels in this mode. Do not track it otherwise.
+    const sel = cfg.showOnlyFirstAndLast ? hoveredIndex.value : null;
     const maxS = len.value;
 
     const visTexts = visibleTimeTexts.value;
@@ -2737,107 +2739,11 @@ const annotationViewport = computed(() => {
                         />
                     </defs>
 
-                    <!-- AXIS -->
-                    <g v-if="gridCfg.show">
-                        <line
-                            data-cy="candlestick-grid-y-axis"
-                            :x1="
-                                yAxisLabelsAreRight
-                                    ? drawingArea.right
-                                    : drawingArea.left
-                            "
-                            :x2="
-                                yAxisLabelsAreRight
-                                    ? drawingArea.right
-                                    : drawingArea.left
-                            "
-                            :y1="drawingArea.top"
-                            :y2="drawingArea.bottom"
-                            :stroke="gridCfg.stroke"
-                            :stroke-width="gridCfg.strokeWidth"
-                            stroke-linecap="round"
-                        />
-                        <line
-                            data-cy="candlestick-grid-x-axis"
-                            :x1="drawingArea.left"
-                            :x2="drawingArea.right"
-                            :y1="drawingArea.bottom"
-                            :y2="drawingArea.bottom"
-                            :stroke="gridCfg.stroke"
-                            :stroke-width="gridCfg.strokeWidth"
-                            stroke-linecap="round"
-                        />
-                        <!-- HORIZONTAL GRID -->
-                        <template v-if="gridCfg.horizontalLines.show">
+                    <XyRenderLayer>
+                        <!-- AXIS -->
+                        <g v-if="gridCfg.show">
                             <line
-                                v-for="h in yLabels"
-                                :x1="drawingArea.left"
-                                :x2="drawingArea.right"
-                                :y1="h.y"
-                                :y2="h.y"
-                                :stroke="gridCfg.horizontalLines.stroke"
-                                :stroke-width="
-                                    gridCfg.horizontalLines.strokeWidth
-                                "
-                                :stroke-dasharray="
-                                    gridCfg.horizontalLines.strokeDasharray
-                                "
-                                stroke-linecap="round"
-                            />
-                        </template>
-
-                        <!-- VERTICAL GRID -->
-                        <template v-if="gridCfg.verticalLines.show">
-                            <g v-for="(v, i) in displayedTimeLabels">
-                                <line
-                                    v-if="v.text"
-                                    :x1="drawingArea.left + slot * i + slot / 2"
-                                    :x2="drawingArea.left + slot * i + slot / 2"
-                                    :y1="drawingArea.top"
-                                    :y2="drawingArea.plotBottom"
-                                    :stroke="gridCfg.verticalLines.stroke"
-                                    :stroke-width="
-                                        gridCfg.verticalLines.strokeWidth
-                                    "
-                                    :stroke-dasharray="
-                                        gridCfg.verticalLines.strokeDasharray
-                                    "
-                                    stroke-linecap="round"
-                                />
-                            </g>
-                        </template>
-
-                        <!-- X AXIS TICKS -->
-                        <template v-if="gridCfg.xAxis.ticks.show">
-                            <g v-for="(v, i) in displayedTimeLabels">
-                                <line
-                                    v-if="v.text"
-                                    :x1="drawingArea.left + slot * i + slot / 2"
-                                    :x2="drawingArea.left + slot * i + slot / 2"
-                                    :y1="drawingArea.plotBottom"
-                                    :y2="drawingArea.plotBottom + 3"
-                                    :stroke="gridCfg.stroke"
-                                    :stroke-width="gridCfg.strokeWidth"
-                                    stroke-linecap="round"
-                                />
-                            </g>
-                        </template>
-                    </g>
-
-                    <!-- LABELS -->
-                    <!-- Y LABELS (+ VOLUME MAX LABEL, measured together) -->
-                    <g
-                        v-if="
-                            gridCfg.yAxis.dataLabels.show ||
-                            (isVolume && volumeCfg.dataLabels.show)
-                        "
-                        ref="scaleLabels"
-                    >
-                        <g
-                            v-if="isVolume && volumeCfg.dataLabels.show"
-                            data-cy="candlestick-volume-label"
-                        >
-                            <line
+                                data-cy="candlestick-grid-y-axis"
                                 :x1="
                                     yAxisLabelsAreRight
                                         ? drawingArea.right
@@ -2845,39 +2751,114 @@ const annotationViewport = computed(() => {
                                 "
                                 :x2="
                                     yAxisLabelsAreRight
-                                        ? drawingArea.right + 5
-                                        : drawingArea.left - 5
+                                        ? drawingArea.right
+                                        : drawingArea.left
                                 "
-                                :y1="drawingArea.volumeTop"
-                                :y2="drawingArea.volumeTop"
+                                :y1="drawingArea.top"
+                                :y2="drawingArea.bottom"
                                 :stroke="gridCfg.stroke"
                                 :stroke-width="gridCfg.strokeWidth"
                                 stroke-linecap="round"
                             />
-                            <text
-                                :transform="`translate(${yLabelX + volumeCfg.dataLabels.offsetX}, ${drawingArea.volumeTop + volumeCfg.dataLabels.fontSize / 3})`"
-                                :text-anchor="
-                                    yAxisLabelsAreRight ? 'start' : 'end'
-                                "
-                                :font-size="volumeCfg.dataLabels.fontSize"
-                                :fill="volumeCfg.dataLabels.color"
-                                :font-weight="
-                                    volumeCfg.dataLabels.bold
-                                        ? 'bold'
-                                        : 'normal'
-                                "
-                            >
-                                {{ volumeMaxLabel }}
-                            </text>
-                        </g>
-                        <template v-if="gridCfg.yAxis.dataLabels.show">
-                            <g v-for="(yLabel, i) in yLabels" :key="`sl_${i}`">
+                            <line
+                                data-cy="candlestick-grid-x-axis"
+                                :x1="drawingArea.left"
+                                :x2="drawingArea.right"
+                                :y1="drawingArea.bottom"
+                                :y2="drawingArea.bottom"
+                                :stroke="gridCfg.stroke"
+                                :stroke-width="gridCfg.strokeWidth"
+                                stroke-linecap="round"
+                            />
+                            <!-- HORIZONTAL GRID -->
+                            <template v-if="gridCfg.horizontalLines.show">
                                 <line
-                                    data-cy="y-scale-tick"
-                                    v-if="
-                                        yLabel.value >= niceScale.min &&
-                                        yLabel.value <= niceScale.max
+                                    v-for="h in yLabels"
+                                    :x1="drawingArea.left"
+                                    :x2="drawingArea.right"
+                                    :y1="h.y"
+                                    :y2="h.y"
+                                    :stroke="gridCfg.horizontalLines.stroke"
+                                    :stroke-width="
+                                        gridCfg.horizontalLines.strokeWidth
                                     "
+                                    :stroke-dasharray="
+                                        gridCfg.horizontalLines.strokeDasharray
+                                    "
+                                    stroke-linecap="round"
+                                />
+                            </template>
+
+                            <!-- VERTICAL GRID -->
+                            <template v-if="gridCfg.verticalLines.show">
+                                <g v-for="(v, i) in displayedTimeLabels">
+                                    <line
+                                        v-if="v.text"
+                                        :x1="
+                                            drawingArea.left +
+                                            slot * i +
+                                            slot / 2
+                                        "
+                                        :x2="
+                                            drawingArea.left +
+                                            slot * i +
+                                            slot / 2
+                                        "
+                                        :y1="drawingArea.top"
+                                        :y2="drawingArea.plotBottom"
+                                        :stroke="gridCfg.verticalLines.stroke"
+                                        :stroke-width="
+                                            gridCfg.verticalLines.strokeWidth
+                                        "
+                                        :stroke-dasharray="
+                                            gridCfg.verticalLines
+                                                .strokeDasharray
+                                        "
+                                        stroke-linecap="round"
+                                    />
+                                </g>
+                            </template>
+
+                            <!-- X AXIS TICKS -->
+                            <template v-if="gridCfg.xAxis.ticks.show">
+                                <g v-for="(v, i) in displayedTimeLabels">
+                                    <line
+                                        v-if="v.text"
+                                        :x1="
+                                            drawingArea.left +
+                                            slot * i +
+                                            slot / 2
+                                        "
+                                        :x2="
+                                            drawingArea.left +
+                                            slot * i +
+                                            slot / 2
+                                        "
+                                        :y1="drawingArea.plotBottom"
+                                        :y2="drawingArea.plotBottom + 3"
+                                        :stroke="gridCfg.stroke"
+                                        :stroke-width="gridCfg.strokeWidth"
+                                        stroke-linecap="round"
+                                    />
+                                </g>
+                            </template>
+                        </g>
+                    </XyRenderLayer>
+                    <XyRenderLayer>
+                        <!-- LABELS -->
+                        <!-- Y LABELS (+ VOLUME MAX LABEL, measured together) -->
+                        <g
+                            v-if="
+                                gridCfg.yAxis.dataLabels.show ||
+                                (isVolume && volumeCfg.dataLabels.show)
+                            "
+                            ref="scaleLabels"
+                        >
+                            <g
+                                v-if="isVolume && volumeCfg.dataLabels.show"
+                                data-cy="candlestick-volume-label"
+                            >
+                                <line
                                     :x1="
                                         yAxisLabelsAreRight
                                             ? drawingArea.right
@@ -2888,133 +2869,311 @@ const annotationViewport = computed(() => {
                                             ? drawingArea.right + 5
                                             : drawingArea.left - 5
                                     "
-                                    :y1="yLabel.y"
-                                    :y2="yLabel.y"
+                                    :y1="drawingArea.volumeTop"
+                                    :y2="drawingArea.volumeTop"
                                     :stroke="gridCfg.stroke"
                                     :stroke-width="gridCfg.strokeWidth"
                                     stroke-linecap="round"
                                 />
                                 <text
-                                    data-cy="y-scale-label"
-                                    :class="{
-                                        'vue-data-ui-transition':
-                                            transitionEnabled &&
-                                            !labelLayoutSettling,
-                                    }"
-                                    v-if="
-                                        yLabel.value >= niceScale.min &&
-                                        yLabel.value <= niceScale.max
-                                    "
-                                    :transform="`translate(${yLabelX}, ${yLabel.y + svg.yAxisFontSize / 3})`"
+                                    :transform="`translate(${yLabelX + volumeCfg.dataLabels.offsetX}, ${drawingArea.volumeTop + volumeCfg.dataLabels.fontSize / 3})`"
                                     :text-anchor="
                                         yAxisLabelsAreRight ? 'start' : 'end'
                                     "
-                                    :font-size="svg.yAxisFontSize"
-                                    :fill="gridCfg.yAxis.dataLabels.color"
+                                    :font-size="volumeCfg.dataLabels.fontSize"
+                                    :fill="volumeCfg.dataLabels.color"
                                     :font-weight="
-                                        gridCfg.yAxis.dataLabels.bold
+                                        volumeCfg.dataLabels.bold
                                             ? 'bold'
                                             : 'normal'
                                     "
                                 >
-                                    {{
-                                        dataLabel({
-                                            p: gridCfg.yAxis.dataLabels.prefix,
-                                            v: yLabel.value,
-                                            s: gridCfg.yAxis.dataLabels.suffix,
-                                            r: gridCfg.yAxis.dataLabels
-                                                .roundingValue,
-                                        })
-                                    }}
+                                    {{ volumeMaxLabel }}
                                 </text>
                             </g>
-                        </template>
-                    </g>
-                    <!-- X LABELS -->
-                    <g
-                        v-if="
-                            gridCfg.xAxis.dataLabels.show &&
-                            !gridCfg.xAxis.dataLabels.datetimeFormatter.enable
-                        "
-                        ref="timeLabelsEls"
-                    >
-                        <g v-for="(xLabel, i) in xLabels">
-                            <text
-                                class="vue-data-ui-time-label"
-                                data-cy="x-label"
-                                :transform="`translate(${drawingArea.left + slot * i + slot / 2}, ${drawingArea.plotBottom + svg.xAxisFontSize * 1.5}), rotate(${gridCfg.xAxis.dataLabels.rotation})`"
-                                :text-anchor="
-                                    gridCfg.xAxis.dataLabels.rotation > 0
-                                        ? 'start'
-                                        : gridCfg.xAxis.dataLabels.rotation < 0
-                                          ? 'end'
-                                          : 'middle'
-                                "
-                                :font-size="svg.xAxisFontSize"
-                                :fill="gridCfg.xAxis.dataLabels.color"
-                                :font-weight="
-                                    gridCfg.xAxis.dataLabels.bold
-                                        ? 'bold'
-                                        : 'normal'
-                                "
-                            >
-                                {{ xLabel }}
-                            </text>
+                            <template v-if="gridCfg.yAxis.dataLabels.show">
+                                <g
+                                    v-for="(yLabel, i) in yLabels"
+                                    :key="`sl_${i}`"
+                                >
+                                    <line
+                                        data-cy="y-scale-tick"
+                                        v-if="
+                                            yLabel.value >= niceScale.min &&
+                                            yLabel.value <= niceScale.max
+                                        "
+                                        :x1="
+                                            yAxisLabelsAreRight
+                                                ? drawingArea.right
+                                                : drawingArea.left
+                                        "
+                                        :x2="
+                                            yAxisLabelsAreRight
+                                                ? drawingArea.right + 5
+                                                : drawingArea.left - 5
+                                        "
+                                        :y1="yLabel.y"
+                                        :y2="yLabel.y"
+                                        :stroke="gridCfg.stroke"
+                                        :stroke-width="gridCfg.strokeWidth"
+                                        stroke-linecap="round"
+                                    />
+                                    <text
+                                        data-cy="y-scale-label"
+                                        :class="{
+                                            'vue-data-ui-transition':
+                                                transitionEnabled &&
+                                                !labelLayoutSettling,
+                                        }"
+                                        v-if="
+                                            yLabel.value >= niceScale.min &&
+                                            yLabel.value <= niceScale.max
+                                        "
+                                        :transform="`translate(${yLabelX}, ${yLabel.y + svg.yAxisFontSize / 3})`"
+                                        :text-anchor="
+                                            yAxisLabelsAreRight
+                                                ? 'start'
+                                                : 'end'
+                                        "
+                                        :font-size="svg.yAxisFontSize"
+                                        :fill="gridCfg.yAxis.dataLabels.color"
+                                        :font-weight="
+                                            gridCfg.yAxis.dataLabels.bold
+                                                ? 'bold'
+                                                : 'normal'
+                                        "
+                                    >
+                                        {{
+                                            dataLabel({
+                                                p: gridCfg.yAxis.dataLabels
+                                                    .prefix,
+                                                v: yLabel.value,
+                                                s: gridCfg.yAxis.dataLabels
+                                                    .suffix,
+                                                r: gridCfg.yAxis.dataLabels
+                                                    .roundingValue,
+                                            })
+                                        }}
+                                    </text>
+                                </g>
+                            </template>
                         </g>
-                    </g>
-                    <g
-                        v-if="
-                            gridCfg.xAxis.dataLabels.show &&
-                            gridCfg.xAxis.dataLabels.datetimeFormatter.enable
-                        "
-                        ref="timeLabelsEls"
-                    >
-                        <g v-for="(timeLabel, i) in displayedTimeLabels">
-                            <text
-                                class="vue-data-ui-time-label"
-                                data-cy="x-label"
-                                :transform="`translate(${drawingArea.left + slot * i + slot / 2}, ${drawingArea.plotBottom + svg.xAxisFontSize * 1.5}), rotate(${gridCfg.xAxis.dataLabels.rotation})`"
-                                :text-anchor="
-                                    gridCfg.xAxis.dataLabels.rotation > 0
-                                        ? 'start'
-                                        : gridCfg.xAxis.dataLabels.rotation < 0
-                                          ? 'end'
-                                          : 'middle'
-                                "
-                                :font-size="svg.xAxisFontSize"
-                                :fill="gridCfg.xAxis.dataLabels.color"
-                                :stroke="styleCfg.backgroundColor"
-                                stroke-width="3"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                paint-order="stroke fill"
-                                :font-weight="
-                                    gridCfg.xAxis.dataLabels.bold
-                                        ? 'bold'
-                                        : 'normal'
-                                "
-                            >
-                                {{ timeLabel?.text ?? '' }}
-                            </text>
-                        </g>
-                    </g>
-
-                    <template v-if="FINAL_CONFIG.type === 'candlestick'">
-                        <!-- CANDLE WICK -->
-                        <g>
-                            <g v-for="(wick, i) in drawableDataset">
-                                <rect
-                                    :data-cy="`candlestick-wick-vertical-${i}`"
-                                    :x="
-                                        wick.open.x -
-                                        layoutCfg.wick.strokeWidth / 2
+                        <!-- X LABELS -->
+                        <g
+                            v-if="
+                                gridCfg.xAxis.dataLabels.show &&
+                                !gridCfg.xAxis.dataLabels.datetimeFormatter
+                                    .enable
+                            "
+                            ref="timeLabelsEls"
+                        >
+                            <g v-for="(xLabel, i) in xLabels">
+                                <text
+                                    class="vue-data-ui-time-label"
+                                    data-cy="x-label"
+                                    :transform="`translate(${drawingArea.left + slot * i + slot / 2}, ${drawingArea.plotBottom + svg.xAxisFontSize * 1.5}), rotate(${gridCfg.xAxis.dataLabels.rotation})`"
+                                    :text-anchor="
+                                        gridCfg.xAxis.dataLabels.rotation > 0
+                                            ? 'start'
+                                            : gridCfg.xAxis.dataLabels
+                                                    .rotation < 0
+                                              ? 'end'
+                                              : 'middle'
                                     "
-                                    :y="wick.high.y"
-                                    :width="layoutCfg.wick.strokeWidth"
-                                    :height="Math.abs(wick.high.y - wick.low.y)"
-                                    :fill="layoutCfg.wick.stroke"
+                                    :font-size="svg.xAxisFontSize"
+                                    :fill="gridCfg.xAxis.dataLabels.color"
+                                    :font-weight="
+                                        gridCfg.xAxis.dataLabels.bold
+                                            ? 'bold'
+                                            : 'normal'
+                                    "
+                                >
+                                    {{ xLabel }}
+                                </text>
+                            </g>
+                        </g>
+                        <g
+                            v-if="
+                                gridCfg.xAxis.dataLabels.show &&
+                                gridCfg.xAxis.dataLabels.datetimeFormatter
+                                    .enable
+                            "
+                            ref="timeLabelsEls"
+                        >
+                            <g v-for="(timeLabel, i) in displayedTimeLabels">
+                                <text
+                                    class="vue-data-ui-time-label"
+                                    data-cy="x-label"
+                                    :transform="`translate(${drawingArea.left + slot * i + slot / 2}, ${drawingArea.plotBottom + svg.xAxisFontSize * 1.5}), rotate(${gridCfg.xAxis.dataLabels.rotation})`"
+                                    :text-anchor="
+                                        gridCfg.xAxis.dataLabels.rotation > 0
+                                            ? 'start'
+                                            : gridCfg.xAxis.dataLabels
+                                                    .rotation < 0
+                                              ? 'end'
+                                              : 'middle'
+                                    "
+                                    :font-size="svg.xAxisFontSize"
+                                    :fill="gridCfg.xAxis.dataLabels.color"
+                                    :stroke="styleCfg.backgroundColor"
+                                    stroke-width="3"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    paint-order="stroke fill"
+                                    :font-weight="
+                                        gridCfg.xAxis.dataLabels.bold
+                                            ? 'bold'
+                                            : 'normal'
+                                    "
+                                >
+                                    {{ timeLabel?.text ?? '' }}
+                                </text>
+                            </g>
+                        </g>
+                    </XyRenderLayer>
+                    <XyRenderLayer>
+                        <template v-if="FINAL_CONFIG.type === 'candlestick'">
+                            <!-- CANDLE WICK -->
+                            <g>
+                                <g v-for="(wick, i) in drawableDataset">
+                                    <rect
+                                        :data-cy="`candlestick-wick-vertical-${i}`"
+                                        :x="
+                                            wick.open.x -
+                                            layoutCfg.wick.strokeWidth / 2
+                                        "
+                                        :y="wick.high.y"
+                                        :width="layoutCfg.wick.strokeWidth"
+                                        :height="
+                                            Math.abs(wick.high.y - wick.low.y)
+                                        "
+                                        :fill="layoutCfg.wick.stroke"
+                                        stroke="none"
+                                        :rx="layoutCfg.wick.strokeWidth / 2"
+                                        :class="{
+                                            'vue-data-ui-transition':
+                                                isLoaded &&
+                                                !loading &&
+                                                !labelLayoutSettling,
+                                        }"
+                                    />
+                                    <g
+                                        v-if="
+                                            layoutCfg.wick.extremity.shape ===
+                                            'circle'
+                                        "
+                                    >
+                                        <circle
+                                            :cx="wick.high.x"
+                                            :cy="wick.high.y"
+                                            :r="wickExtremityRadius"
+                                            :fill="
+                                                layoutCfg.wick.extremity.color
+                                            "
+                                            :class="{
+                                                'vue-data-ui-transition':
+                                                    isLoaded &&
+                                                    !loading &&
+                                                    !labelLayoutSettling,
+                                            }"
+                                        />
+                                        <circle
+                                            :cx="wick.low.x"
+                                            :cy="wick.low.y"
+                                            :r="wickExtremityRadius"
+                                            :fill="
+                                                layoutCfg.wick.extremity.color
+                                            "
+                                            :class="{
+                                                'vue-data-ui-transition':
+                                                    isLoaded &&
+                                                    !loading &&
+                                                    !labelLayoutSettling,
+                                            }"
+                                        />
+                                    </g>
+                                    <g
+                                        v-if="
+                                            layoutCfg.wick.extremity.shape ===
+                                            'line'
+                                        "
+                                    >
+                                        <rect
+                                            :data-cy="`candlestick-wick-high-${i}`"
+                                            :x="
+                                                wick.high.x -
+                                                wickExtremityWidth / 2
+                                            "
+                                            :y="
+                                                wick.high.y -
+                                                layoutCfg.wick.strokeWidth / 2
+                                            "
+                                            :width="
+                                                Math.abs(
+                                                    wick.high.x -
+                                                        wickExtremityWidth / 2 -
+                                                        (wick.high.x +
+                                                            wickExtremityWidth /
+                                                                2),
+                                                )
+                                            "
+                                            :height="layoutCfg.wick.strokeWidth"
+                                            :rx="layoutCfg.wick.strokeWidth / 2"
+                                            :fill="
+                                                layoutCfg.wick.extremity.color
+                                            "
+                                            stroke="none"
+                                            :class="{
+                                                'vue-data-ui-transition':
+                                                    isLoaded &&
+                                                    !loading &&
+                                                    !labelLayoutSettling,
+                                            }"
+                                        />
+                                        <rect
+                                            :data-cy="`candlestick-wick-low-${i}`"
+                                            :x="
+                                                wick.low.x -
+                                                wickExtremityWidth / 2
+                                            "
+                                            :y="
+                                                wick.low.y -
+                                                layoutCfg.wick.strokeWidth / 2
+                                            "
+                                            :width="
+                                                Math.abs(
+                                                    wick.low.x -
+                                                        wickExtremityWidth / 2 -
+                                                        (wick.low.x +
+                                                            wickExtremityWidth /
+                                                                2),
+                                                )
+                                            "
+                                            :height="layoutCfg.wick.strokeWidth"
+                                            :fill="
+                                                layoutCfg.wick.extremity.color
+                                            "
+                                            stroke="none"
+                                            :rx="layoutCfg.wick.strokeWidth / 2"
+                                            :class="{
+                                                'vue-data-ui-transition':
+                                                    isLoaded &&
+                                                    !loading &&
+                                                    !labelLayoutSettling,
+                                            }"
+                                        />
+                                    </g>
+                                </g>
+                            </g>
+                            <!-- CANDLE BODY -->
+                            <g>
+                                <rect
+                                    v-for="(candle, i) in drawableDataset"
+                                    :data-cy="`candlestick-rect-underlayer-${i}`"
+                                    v-bind="candleBodies[i]"
+                                    :fill="candleCfg.gradient.underlayer"
+                                    :rx="candleCfg.borderRadius"
                                     stroke="none"
-                                    :rx="layoutCfg.wick.strokeWidth / 2"
                                     :class="{
                                         'vue-data-ui-transition':
                                             isLoaded &&
@@ -3022,108 +3181,77 @@ const annotationViewport = computed(() => {
                                             !labelLayoutSettling,
                                     }"
                                 />
-                                <g
-                                    v-if="
-                                        layoutCfg.wick.extremity.shape ===
-                                        'circle'
+                                <rect
+                                    v-for="(candle, i) in drawableDataset"
+                                    :data-cy="`candlestick-rect-${i}`"
+                                    v-bind="candleBodies[i]"
+                                    :fill="
+                                        candle.isBullish
+                                            ? candleCfg.gradient.show
+                                                ? `url(#bullish_gradient_${uid})`
+                                                : candleCfg.colors.bullish
+                                            : candleCfg.gradient.show
+                                              ? `url(#bearish_gradient_${uid})`
+                                              : candleCfg.colors.bearish
                                     "
-                                >
-                                    <circle
-                                        :cx="wick.high.x"
-                                        :cy="wick.high.y"
-                                        :r="wickExtremityRadius"
-                                        :fill="layoutCfg.wick.extremity.color"
-                                        :class="{
-                                            'vue-data-ui-transition':
-                                                isLoaded &&
-                                                !loading &&
-                                                !labelLayoutSettling,
-                                        }"
-                                    />
-                                    <circle
-                                        :cx="wick.low.x"
-                                        :cy="wick.low.y"
-                                        :r="wickExtremityRadius"
-                                        :fill="layoutCfg.wick.extremity.color"
-                                        :class="{
-                                            'vue-data-ui-transition':
-                                                isLoaded &&
-                                                !loading &&
-                                                !labelLayoutSettling,
-                                        }"
-                                    />
-                                </g>
-                                <g
-                                    v-if="
-                                        layoutCfg.wick.extremity.shape ===
-                                        'line'
-                                    "
-                                >
-                                    <rect
-                                        :data-cy="`candlestick-wick-high-${i}`"
-                                        :x="
-                                            wick.high.x - wickExtremityWidth / 2
-                                        "
-                                        :y="
-                                            wick.high.y -
-                                            layoutCfg.wick.strokeWidth / 2
-                                        "
-                                        :width="
-                                            Math.abs(
-                                                wick.high.x -
-                                                    wickExtremityWidth / 2 -
-                                                    (wick.high.x +
-                                                        wickExtremityWidth / 2),
-                                            )
-                                        "
-                                        :height="layoutCfg.wick.strokeWidth"
-                                        :rx="layoutCfg.wick.strokeWidth / 2"
-                                        :fill="layoutCfg.wick.extremity.color"
-                                        stroke="none"
-                                        :class="{
-                                            'vue-data-ui-transition':
-                                                isLoaded &&
-                                                !loading &&
-                                                !labelLayoutSettling,
-                                        }"
-                                    />
-                                    <rect
-                                        :data-cy="`candlestick-wick-low-${i}`"
-                                        :x="wick.low.x - wickExtremityWidth / 2"
-                                        :y="
-                                            wick.low.y -
-                                            layoutCfg.wick.strokeWidth / 2
-                                        "
-                                        :width="
-                                            Math.abs(
-                                                wick.low.x -
-                                                    wickExtremityWidth / 2 -
-                                                    (wick.low.x +
-                                                        wickExtremityWidth / 2),
-                                            )
-                                        "
-                                        :height="layoutCfg.wick.strokeWidth"
-                                        :fill="layoutCfg.wick.extremity.color"
-                                        stroke="none"
-                                        :rx="layoutCfg.wick.strokeWidth / 2"
-                                        :class="{
-                                            'vue-data-ui-transition':
-                                                isLoaded &&
-                                                !loading &&
-                                                !labelLayoutSettling,
-                                        }"
-                                    />
-                                </g>
+                                    :rx="candleCfg.borderRadius"
+                                    :stroke="candleCfg.stroke"
+                                    :stroke-width="candleCfg.strokeWidth"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            isLoaded &&
+                                            !loading &&
+                                            !labelLayoutSettling,
+                                    }"
+                                />
                             </g>
-                        </g>
-                        <!-- CANDLE BODY -->
-                        <g>
+                        </template>
+
+                        <template v-if="FINAL_CONFIG.type === 'ohlc'">
+                            <g
+                                v-for="(dp, i) in drawableDataset"
+                                :key="`ohlc_${dp.absoluteIndex}`"
+                            >
+                                <path
+                                    :d="`M ${dp.high.x},${dp.high.y} ${dp.low.x},${dp.low.y} M${dp.open.x - Math.min(6, slot / 3)},${dp.open.y} ${dp.open.x},${dp.open.y} M${dp.close.x},${dp.close.y} ${dp.close.x + Math.min(6, slot / 3)},${dp.close.y}`"
+                                    :stroke="
+                                        dp.isBullish
+                                            ? candleCfg.colors.bullish
+                                            : candleCfg.colors.bearish
+                                    "
+                                    :stroke-width="1"
+                                    :class="{
+                                        'vue-data-ui-transition':
+                                            transitionEnabled &&
+                                            !labelLayoutSettling,
+                                    }"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                />
+                            </g>
+                        </template>
+                    </XyRenderLayer>
+                    <XyRenderLayer>
+                        <!-- VOLUME BARS -->
+                        <g v-if="isVolume" data-cy="candlestick-volume">
+                            <line
+                                v-if="gridCfg.show"
+                                data-cy="candlestick-volume-baseline"
+                                :x1="drawingArea.left"
+                                :x2="drawingArea.right"
+                                :y1="drawingArea.plotBottom"
+                                :y2="drawingArea.plotBottom"
+                                :stroke="gridCfg.stroke"
+                                :stroke-width="gridCfg.strokeWidth"
+                                stroke-linecap="round"
+                            />
                             <rect
-                                v-for="(candle, i) in drawableDataset"
-                                :data-cy="`candlestick-rect-underlayer-${i}`"
-                                v-bind="candleBodies[i]"
-                                :fill="candleCfg.gradient.underlayer"
-                                :rx="candleCfg.borderRadius"
+                                v-for="(bar, i) in volumeBars"
+                                :data-cy="`candlestick-volume-bar-${i}`"
+                                v-bind="bar"
+                                :rx="volumeCfg.borderRadius"
                                 stroke="none"
                                 :class="{
                                     'vue-data-ui-transition':
@@ -3132,86 +3260,8 @@ const annotationViewport = computed(() => {
                                         !labelLayoutSettling,
                                 }"
                             />
-                            <rect
-                                v-for="(candle, i) in drawableDataset"
-                                :data-cy="`candlestick-rect-${i}`"
-                                v-bind="candleBodies[i]"
-                                :fill="
-                                    candle.isBullish
-                                        ? candleCfg.gradient.show
-                                            ? `url(#bullish_gradient_${uid})`
-                                            : candleCfg.colors.bullish
-                                        : candleCfg.gradient.show
-                                          ? `url(#bearish_gradient_${uid})`
-                                          : candleCfg.colors.bearish
-                                "
-                                :rx="candleCfg.borderRadius"
-                                :stroke="candleCfg.stroke"
-                                :stroke-width="candleCfg.strokeWidth"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        isLoaded &&
-                                        !loading &&
-                                        !labelLayoutSettling,
-                                }"
-                            />
                         </g>
-                    </template>
-
-                    <template v-if="FINAL_CONFIG.type === 'ohlc'">
-                        <g
-                            v-for="(dp, i) in drawableDataset"
-                            :key="`ohlc_${dp.absoluteIndex}`"
-                        >
-                            <path
-                                :d="`M ${dp.high.x},${dp.high.y} ${dp.low.x},${dp.low.y} M${dp.open.x - Math.min(6, slot / 3)},${dp.open.y} ${dp.open.x},${dp.open.y} M${dp.close.x},${dp.close.y} ${dp.close.x + Math.min(6, slot / 3)},${dp.close.y}`"
-                                :stroke="
-                                    dp.isBullish
-                                        ? candleCfg.colors.bullish
-                                        : candleCfg.colors.bearish
-                                "
-                                :stroke-width="1"
-                                :class="{
-                                    'vue-data-ui-transition':
-                                        transitionEnabled &&
-                                        !labelLayoutSettling,
-                                }"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            />
-                        </g>
-                    </template>
-
-                    <!-- VOLUME BARS -->
-                    <g v-if="isVolume" data-cy="candlestick-volume">
-                        <line
-                            v-if="gridCfg.show"
-                            data-cy="candlestick-volume-baseline"
-                            :x1="drawingArea.left"
-                            :x2="drawingArea.right"
-                            :y1="drawingArea.plotBottom"
-                            :y2="drawingArea.plotBottom"
-                            :stroke="gridCfg.stroke"
-                            :stroke-width="gridCfg.strokeWidth"
-                            stroke-linecap="round"
-                        />
-                        <rect
-                            v-for="(bar, i) in volumeBars"
-                            :data-cy="`candlestick-volume-bar-${i}`"
-                            v-bind="bar"
-                            :rx="volumeCfg.borderRadius"
-                            stroke="none"
-                            :class="{
-                                'vue-data-ui-transition':
-                                    isLoaded &&
-                                    !loading &&
-                                    !labelLayoutSettling,
-                            }"
-                        />
-                    </g>
-
+                    </XyRenderLayer>
                     <!-- TOOLTIP TRAPS -->
                     <g>
                         <rect

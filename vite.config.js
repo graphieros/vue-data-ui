@@ -350,6 +350,17 @@ export default defineConfig({
             input: entries,
             output: {
                 exports: 'named',
+                // Most charts import these small helpers. One shared chunk avoids
+                // repeating their import statements in every chart. Do not add
+                // styled components: it would change the order of style.css.
+                codeSplitting: {
+                    groups: [
+                        {
+                            name: 'shared',
+                            test: /plugin-vue:export-helper|[\\/]src[\\/](?:annotationSlots|resolveChartConfig|tableIntegration|useChartAccessibility|useHints|useLoading|useNestedProp|usePrefersMotion|useResponsive|userOptionsSlots|useUserOptionState)\.js$/,
+                        },
+                    ],
+                },
                 globals: { vue: 'Vue' },
                 // Compact ES library output without dropping consumer tree-shaking hints.
                 minify: {

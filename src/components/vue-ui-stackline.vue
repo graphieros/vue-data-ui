@@ -1507,7 +1507,9 @@ const {
 });
 const displayedTimeLabels = computed(() => {
     return getDisplayedTimeLabels(
-        cfgChart.value.timeTag.show ? selectedSerieIndex.value : null,
+        cfgChart.value.timeTag.show && cfgTimeLabels.value.showOnlyFirstAndLast
+            ? selectedSerieIndex.value
+            : null,
     );
 });
 
