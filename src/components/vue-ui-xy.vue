@@ -2378,6 +2378,17 @@ const effectiveModulo = computed(() => {
     });
 });
 
+// Serie names are only attached to the first or the last plot.
+function getSerieNamePlots({ showSerieName, plots }) {
+    if (!plots.length) return [];
+    if (showSerieName === 'start') return [{ plot: plots[0], j: 0 }];
+    if (showSerieName === 'end') {
+        const j = plots.length - 1;
+        return [{ plot: plots[j], j }];
+    }
+    return [];
+}
+
 function getDisplayedTimeLabels(selectedIndex = null) {
     const cfg = gridLabels.value.xAxisLabels;
     const start = slicer.value.start ?? 0;
@@ -2419,7 +2430,12 @@ function getDisplayedTimeLabels(selectedIndex = null) {
 }
 
 const displayedTimeLabels = computed(() => {
-    return getDisplayedTimeLabels(selectedSerieIndex.value);
+    // Selection only affects labels in this mode. Do not track it otherwise.
+    return getDisplayedTimeLabels(
+        gridLabels.value.xAxisLabels.showOnlyFirstAndLast
+            ? selectedSerieIndex.value
+            : null,
+    );
 });
 
 // Hover state must not participate in layout measurement. Otherwise clearing
@@ -10767,7 +10783,7 @@ watch(
                             :class="`xLabel_line_${i}`"
                         >
                             <template
-                                v-for="(plot, j) in serie.plots"
+                                v-for="{ plot, j } in getSerieNamePlots(serie)"
                                 :key="`xLabel_line_${i}_${j}`"
                             >
                                 <text
@@ -10828,7 +10844,7 @@ watch(
                             :class="`xLabel_plot_${i}`"
                         >
                             <template
-                                v-for="(plot, j) in serie.plots"
+                                v-for="{ plot, j } in getSerieNamePlots(serie)"
                                 :key="`xLabel_plot_${i}_${j}`"
                             >
                                 <text

@@ -315,10 +315,12 @@ function updateVisibility() {
     const thead = tableContainer.value?.querySelector('thead');
     if (!thead || !tbody.value) return;
     const bottom = thead.getBoundingClientRect().bottom;
-    for (const tr of tbody.value.querySelectorAll('tr')) {
-        tr.style.visibility =
-            tr.getBoundingClientRect().top < bottom ? 'hidden' : 'visible';
-    }
+    const trs = Array.from(tbody.value.querySelectorAll('tr'));
+    // Read every position before writing, to avoid a layout pass per row.
+    const tops = trs.map((tr) => tr.getBoundingClientRect().top);
+    trs.forEach((tr, i) => {
+        tr.style.visibility = tops[i] < bottom ? 'hidden' : 'visible';
+    });
 }
 
 function measureTable() {

@@ -882,6 +882,7 @@ const drawableDataset = computed(() => {
             },
             datapoints: ds.datapoints
                 .map((dp) => {
+                    const maxValue = Math.max(...dp.values);
                     const plots = dp.values.map((v, k) => {
                         const absoluteValue =
                             isNaN(v) ||
@@ -902,7 +903,7 @@ const drawableDataset = computed(() => {
                             rowHeight.value *
                                 overlapRatio.value *
                                 (1 - ratioToMax(absoluteValue + absoluteMin));
-                        const isMaxPoint = v === Math.max(...dp.values);
+                        const isMaxPoint = v === maxValue;
 
                         return {
                             x,
@@ -1133,7 +1134,7 @@ function generateCsv(callback = null) {
         const labels = [
             [
                 FINAL_CONFIG.value.table.columnNames.series,
-                ...timeLabels.map((l) => [l.text]),
+                ...timeLabels.value.map((l) => [l.text]),
             ],
             ...table.value.body.map((v, i) => {
                 return [v[0].name, ...v.slice(1)];
@@ -1405,6 +1406,16 @@ defineExpose({
     toggleFullscreen,
     copyAlt,
 });
+
+// Only the selected plot, or the last one with labels.showLast, is highlighted.
+function getHighlightedPlots(plots) {
+    const k = selectedX.value
+        ? selectedX.value.index
+        : cfgSelector.value.labels.showLast
+          ? plots.length - 1
+          : -1;
+    return plots[k] ? [{ plot: plots[k], k }] : [];
+}
 </script>
 
 <template>
@@ -1974,17 +1985,14 @@ defineExpose({
                     <template v-if="!!selectedX || cfgSelector.labels.showLast">
                         <template v-for="ds in drawableDataset">
                             <template v-for="dp in ds.datapoints">
-                                <template v-for="(plot, k) in dp.plots">
+                                <template
+                                    v-for="{ plot, k } in getHighlightedPlots(
+                                        dp.plots,
+                                    )"
+                                    :key="k"
+                                >
                                     <!-- DOT -->
                                     <circle
-                                        v-if="
-                                            (!!selectedX &&
-                                                selectedX.index === k) ||
-                                            (!selectedX &&
-                                                k === dp.plots.length - 1 &&
-                                                cfgChart.selector.labels
-                                                    .showLast)
-                                        "
                                         :cx="plot.x"
                                         :cy="plot.y"
                                         :stroke="cfgSelector.dot.stroke"
@@ -2003,14 +2011,6 @@ defineExpose({
                                     />
                                     <!-- DATA LABELS -->
                                     <text
-                                        v-if="
-                                            (selectedX &&
-                                                selectedX.index === k) ||
-                                            (!selectedX &&
-                                                k === dp.plots.length - 1 &&
-                                                cfgChart.selector.labels
-                                                    .showLast)
-                                        "
                                         :x="
                                             isTextOverflowingRight(
                                                 plot.x,
@@ -2246,7 +2246,7 @@ defineExpose({
                     </template>
                     <template #td="{ td }">
                         {{
-                            td.name
+                            td?.name
                                 ? td.name
                                 : applyDataLabel(
                                       cfgSelector.labels.formatter,
