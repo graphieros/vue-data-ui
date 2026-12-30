@@ -63,6 +63,8 @@ import { useTransitions } from '../useTransitions.js';
 import { useUserOptionState } from '../useUserOptionState';
 import { useChartAccessibility } from '../useChartAccessibility';
 import { useTimeLabelCollision } from '../useTimeLabelCollider';
+import { shouldAvoidTimeLabelOverlap } from '../timeLabelOverlap';
+import { avoidTimeLabelOverlap } from '../useTimeLabelOverlap';
 import img from '../img';
 import Title from '../atoms/Title.vue'; // Must be ready in responsive mode
 import themes from '../themes/vue_ui_candlestick.json';
@@ -1312,6 +1314,18 @@ const displayedTimeLabels = computed(() => {
         maxS,
     );
 
+    if (displayed.length && shouldAvoidTimeLabelOverlap(cfg)) {
+        return avoidTimeLabelOverlap({
+            cfg,
+            labels: displayed,
+            texts: visTexts,
+            getPosition: (index) => slot.value * index,
+            fontSize: svg.value.xAxisFontSize,
+            bold: cfg.bold,
+            element: candlestickChart.value,
+        });
+    }
+
     if (
         !cfg.showFirstAndLast ||
         cfg.showOnlyFirstAndLast ||
@@ -1333,6 +1347,14 @@ const displayedTimeLabels = computed(() => {
         };
     });
 });
+
+// Labels without a datetime formatter ignore the modulo, unless they have to
+// be spaced.
+const displayedXLabels = computed(() =>
+    shouldAvoidTimeLabelOverlap(gridCfg.value.xAxis.dataLabels)
+        ? displayedTimeLabels.value.map((label) => label.text)
+        : xLabels.value,
+);
 
 const slicerLabels = computed(() => {
     if (!gridCfg.value.xAxis.dataLabels.datetimeFormatter.enable) {
@@ -1814,6 +1836,8 @@ useTimeLabelCollision({
     ],
     isAutoSize: false,
     rotation: gridCfg.value.xAxis.dataLabels.autoRotate.angle,
+    isOverlapAvoided: () =>
+        shouldAvoidTimeLabelOverlap(gridCfg.value.xAxis.dataLabels),
     width: WIDTH,
     height: HEIGHT,
 });
@@ -2967,7 +2991,7 @@ const annotationViewport = computed(() => {
                             "
                             ref="timeLabelsEls"
                         >
-                            <g v-for="(xLabel, i) in xLabels">
+                            <g v-for="(xLabel, i) in displayedXLabels">
                                 <text
                                     class="vue-data-ui-time-label"
                                     data-cy="x-label"

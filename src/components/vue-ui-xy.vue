@@ -128,6 +128,8 @@ import { useTransitions } from '../useTransitions.js';
 import { useStableElementSize } from '../useStableElementSize.js';
 import { useSvgLabelLayout } from '../useSvgLabelLayout';
 import { useTimeLabelCollision } from '../useTimeLabelCollider.js';
+import { shouldAvoidTimeLabelOverlap } from '../timeLabelOverlap';
+import { avoidTimeLabelOverlap } from '../useTimeLabelOverlap';
 import img from '../img.js';
 import Title from '../atoms/Title.vue';
 import themes from '../themes/vue_ui_xy.json';
@@ -2406,6 +2408,17 @@ function getDisplayedTimeLabels(selectedIndex = null) {
         selectedIndex,
         maxS,
     );
+
+    if (displayed.length && shouldAvoidTimeLabelOverlap(cfg)) {
+        return avoidTimeLabelOverlap({
+            cfg,
+            labels: displayed,
+            texts: visTexts,
+            getPosition: getDatapointX,
+            fontSize: fontSizes.value.xAxis,
+            element: chart.value,
+        });
+    }
 
     if (
         !cfg.showFirstAndLast ||
@@ -7005,6 +7018,9 @@ const { detectTimeLabelCollisionNow } = useTimeLabelCollision({
     height,
     width,
     rotation: gridLabels.value.xAxisLabels.autoRotate.angle,
+    isOverlapAvoided: () =>
+        !isContinuousScale.value &&
+        shouldAvoidTimeLabelOverlap(gridLabels.value.xAxisLabels),
     resizeDebounceMs: 0,
 });
 

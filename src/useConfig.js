@@ -181,6 +181,11 @@ export function useConfig(options = {}) {
         activationDelayMs: 300,
     };
 
+    const TIME_LABEL_AVOID_OVERLAP = {
+        enable: false,
+        minGap: 8,
+    };
+
     const AXIS_DATE_FORMATTER = {
         enable: false,
         locale: 'en',
@@ -746,6 +751,7 @@ export function useConfig(options = {}) {
                             bold: false,
                             showOnlyFirstAndLast: false,
                             showFirstAndLast: true,
+                            avoidOverlap: { ...TIME_LABEL_AVOID_OVERLAP },
                             showOnlyAtModulo: false,
                             modulo: 2,
                         },
@@ -1086,6 +1092,7 @@ export function useConfig(options = {}) {
                             bold: false,
                             showOnlyFirstAndLast: false,
                             showFirstAndLast: true,
+                            avoidOverlap: { ...TIME_LABEL_AVOID_OVERLAP },
                             showOnlyAtModulo: false,
                             modulo: 2,
                         },
@@ -1387,6 +1394,7 @@ export function useConfig(options = {}) {
                         fontSize: FONT._14,
                         showOnlyFirstAndLast: false,
                         showFirstAndLast: true,
+                        avoidOverlap: { ...TIME_LABEL_AVOID_OVERLAP },
                         showOnlyAtModulo: false,
                         modulo: 2,
                         yOffset: 24,
@@ -3167,6 +3175,7 @@ export function useConfig(options = {}) {
                             datetimeFormatter: AXIS_DATE_FORMATTER,
                             showOnlyFirstAndLast: false,
                             showFirstAndLast: true,
+                            avoidOverlap: { ...TIME_LABEL_AVOID_OVERLAP },
                             showOnlyAtModulo: false,
                             modulo: 2,
                         },

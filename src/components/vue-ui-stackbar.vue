@@ -76,6 +76,7 @@ import { useUserOptionState } from '../useUserOptionState';
 import { useStableElementSize } from '../useStableElementSize.js';
 import { useChartAccessibility } from '../useChartAccessibility';
 import { useTimeLabelCollision } from '../useTimeLabelCollider.js';
+import { shouldAvoidTimeLabelOverlap } from '../timeLabelOverlap';
 import img from '../img';
 import Title from '../atoms/Title.vue'; // Must be ready in responsive mode
 import themes from '../themes/vue_ui_stackbar.json';
@@ -1947,6 +1948,19 @@ const {
                   absoluteIndex: index,
               }))
             : null,
+    getLabelGeometry: () => {
+        const isVertical = FINAL_CONFIG.value.orientation === 'horizontal';
+        const { fontSize, bold } = isVertical
+            ? cfgGrid.value.y.axisLabels
+            : cfgTimeLabels.value;
+        return {
+            getPosition: (index) => barSlot.value * index,
+            fontSize,
+            bold,
+            element: stackbarChart.value,
+            isVertical,
+        };
+    },
 });
 const displayedTimeLabels = computed(() => {
     // Selection only affects labels in this mode. Do not track it otherwise.
@@ -3005,6 +3019,10 @@ useTimeLabelCollision({
     width: WIDTH,
     height: HEIGHT,
     rotation: cfgTimeLabels.value.autoRotate.angle,
+    isOverlapAvoided: () =>
+        FINAL_CONFIG.value.orientation === 'vertical' &&
+        !isWaterfall.value &&
+        shouldAvoidTimeLabelOverlap(cfgTimeLabels.value),
 });
 
 function toggleFullscreen(state) {

@@ -785,6 +785,14 @@ const model = createModel([
         def: false,
     }),
     CHECKBOX('chart.grid.labels.xAxisLabels.showFirstAndLast', { def: true }),
+    CHECKBOX('chart.grid.labels.xAxisLabels.avoidOverlap.enable', {
+        def: false,
+    }),
+    NUMBER('chart.grid.labels.xAxisLabels.avoidOverlap.minGap', {
+        def: 8,
+        min: 0,
+        max: 100,
+    }),
     NUMBER('chart.grid.labels.xAxisLabels.yOffset', {
         def: 24,
         min: -100,

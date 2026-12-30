@@ -440,6 +440,14 @@ const model = createModel([
     CHECKBOX('style.chart.grid.x.timeLabels.showFirstAndLast', {
         def: true,
     }),
+    CHECKBOX('style.chart.grid.x.timeLabels.avoidOverlap.enable', {
+        def: false,
+    }),
+    NUMBER('style.chart.grid.x.timeLabels.avoidOverlap.minGap', {
+        def: 8,
+        min: 0,
+        max: 100,
+    }),
     NUMBER('style.chart.grid.x.timeLabels.modulo', {
         def: 2,
         min: 2,
