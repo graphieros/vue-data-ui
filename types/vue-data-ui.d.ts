@@ -5359,6 +5359,15 @@ declare module 'vue-data-ui' {
                             datetimeFormatter?: AxisDateFormatter;
                             showOnlyFirstAndLast?: boolean;
                             showFirstAndLast?: boolean;
+                            /**
+                             * Evenly space time labels so they never overlap.
+                             * Modulo is then used as the preferred density.
+                             */
+                            avoidOverlap?: {
+                                enable?: boolean;
+                                /** Minimum free space between two labels. Default: 8 */
+                                minGap?: number;
+                            };
                             showOnlyAtModulo?: boolean;
                             modulo?: number;
                         };
@@ -6563,6 +6572,15 @@ declare module 'vue-data-ui' {
                         fontSize?: number;
                         showOnlyFirstAndLast?: boolean;
                         showFirstAndLast?: boolean;
+                        /**
+                         * Evenly space time labels so they never overlap.
+                         * Modulo is then used as the preferred density.
+                         */
+                        avoidOverlap?: {
+                            enable?: boolean;
+                            /** Minimum free space between two labels. Default: 8 */
+                            minGap?: number;
+                        };
                         yOffset?: number;
                         rotation?: number;
                         showOnlyAtModulo?: boolean;
@@ -14389,6 +14407,15 @@ declare module 'vue-data-ui' {
                             bold?: boolean;
                             showOnlyFirstAndLast?: boolean;
                             showFirstAndLast?: boolean;
+                            /**
+                             * Evenly space time labels so they never overlap.
+                             * Modulo is then used as the preferred density.
+                             */
+                            avoidOverlap?: {
+                                enable?: boolean;
+                                /** Minimum free space between two labels. Default: 8 */
+                                minGap?: number;
+                            };
                             showOnlyAtModulo?: boolean;
                             modulo?: number;
                         };
@@ -14870,6 +14897,15 @@ declare module 'vue-data-ui' {
                             bold?: boolean;
                             showOnlyFirstAndLast?: boolean;
                             showFirstAndLast?: boolean;
+                            /**
+                             * Evenly space time labels so they never overlap.
+                             * Modulo is then used as the preferred density.
+                             */
+                            avoidOverlap?: {
+                                enable?: boolean;
+                                /** Minimum free space between two labels. Default: 8 */
+                                minGap?: number;
+                            };
                             showOnlyAtModulo?: boolean;
                             modulo?: number;
                         };

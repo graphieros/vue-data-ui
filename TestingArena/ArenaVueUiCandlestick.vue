@@ -485,6 +485,7 @@ const config = computed(() => {
                             dataLabels: {
                                 showOnlyFirstAndLast: false,
                                 showFirstAndLast: true,
+                                avoidOverlap: { enable: true, minGap: 8 },
                                 showOnlyAtModulo: true,
                                 modulo: 12,
                                 datetimeFormatter: {

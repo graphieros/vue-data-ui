@@ -78,6 +78,7 @@ import { useTransitions } from '../useTransitions.js';
 import { useStableElementSize } from '../useStableElementSize';
 import { useChartAccessibility } from '../useChartAccessibility';
 import { useTimeLabelCollision } from '../useTimeLabelCollider';
+import { shouldAvoidTimeLabelOverlap } from '../timeLabelOverlap';
 import { useUserOptionState } from '../useUserOptionState';
 import img from '../img';
 import Shape from '../atoms/Shape.vue';
@@ -1504,6 +1505,12 @@ const {
     maxSeries,
     cfgChart,
     cfgTooltip,
+    getLabelGeometry: () => ({
+        getPosition: xAtVisibleIndex,
+        fontSize: cfgTimeLabels.value.fontSize,
+        bold: cfgTimeLabels.value.bold,
+        element: stacklineChart.value,
+    }),
 });
 const displayedTimeLabels = computed(() => {
     return getDisplayedTimeLabels(
@@ -1537,6 +1544,7 @@ const renderedTimeLabels = computed(() => {
     const candidates = labels.filter(
         ({ timeLabel }) => String(timeLabel.text ?? '').length,
     );
+    if (shouldAvoidTimeLabelOverlap(cfgTimeLabels.value)) return candidates;
     const budget = Math.max(
         2,
         Math.floor(drawingArea.value.width / MIN_TIME_LABEL_SPACING),
@@ -1975,6 +1983,7 @@ useTimeLabelCollision({
     width: WIDTH,
     height: HEIGHT,
     rotation: cfgTimeLabels.value.autoRotate.angle,
+    isOverlapAvoided: () => shouldAvoidTimeLabelOverlap(cfgTimeLabels.value),
 });
 
 const hoveredIndex = ref(null);
@@ -2809,7 +2818,8 @@ const tableCsv = computed(() => {
     }));
     const body = [];
 
-    layoutDisplayedTimeLabels.value.forEach((tl) => {
+    // The space available in the chart must not affect exported labels.
+    getDisplayedTimeLabels(null, { avoidOverlap: false }).forEach((tl) => {
         const abs = tl.absoluteIndex;
         const rowLabel = cfgTimeLabels.value.values?.[abs] ? tl.text : abs + 1;
         const row = [rowLabel];

@@ -16,6 +16,7 @@ export function useTimeLabelCollision({
     height = null,
     width = null,
     resizeDebounceMs = 200,
+    isOverlapAvoided = () => false,
 }) {
     function getNestedProp(obj, path) {
         return path.reduce((acc, key) => acc && acc[key], obj);
@@ -43,7 +44,10 @@ export function useTimeLabelCollision({
         const container = timeLabelsEls.value;
         if (!container) return false;
 
-        const texts = Array.from(container.querySelectorAll(targetClass));
+        // Labels are already spaced: only a previous rotation may need a reset.
+        const texts = isOverlapAvoided()
+            ? []
+            : Array.from(container.querySelectorAll(targetClass));
         const textCoordinates = texts.map((t) => ({
             ...parseTranslate(t.getAttribute('transform')),
             width: t.getBBox().width,
@@ -132,6 +136,7 @@ export function useTimeLabelCollision({
             () => getNestedProp(configRef.value, rotationPath),
             () => slicer.value.start,
             () => slicer.value.end,
+            isOverlapAvoided,
         ],
         async ([, , newStart, newEnd], [, , oldStart, oldEnd]) => {
             const autoRotate = getNestedProp(configRef.value, autoRotatePath);

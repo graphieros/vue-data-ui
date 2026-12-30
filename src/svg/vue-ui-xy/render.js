@@ -43,6 +43,10 @@ import {
 } from '../utils';
 
 import { useTimeLabels } from '../../useTimeLabels.js';
+import {
+    distributeTimeLabels,
+    shouldAvoidTimeLabelOverlap,
+} from '../../timeLabelOverlap.js';
 import { renderVueDataUiVersion } from '../utils/render-common.js';
 
 function isLogScale(config) {
@@ -1975,6 +1979,22 @@ async function getDisplayedTimeLabels(state, series) {
         visibleTexts.length,
     );
 
+    if (displayed.length && shouldAvoidTimeLabelOverlap(cfg)) {
+        const fontSize = safeNumber(cfg.fontSize, 12);
+        const maxSeries = Math.max(1, safeArray(series[0]?.plots).length);
+
+        return distributeTimeLabels({
+            labels: displayed,
+            texts: visibleTexts,
+            getPosition: (index) => getDatapointX(state, index, maxSeries),
+            measureText: (text) => estimateTextWidth(text, fontSize),
+            fontSize,
+            rotation: getXAxisLabelRotation(state),
+            minGap: cfg.avoidOverlap.minGap,
+            keepEnds: Boolean(cfg.showFirstAndLast),
+        });
+    }
+
     if (
         !cfg.showFirstAndLast ||
         cfg.showOnlyFirstAndLast ||
@@ -2024,7 +2044,15 @@ function getXAxisLabelRotation(state) {
         );
     }
 
+    // Labels are already spaced: there is no overlap for autoRotate to fix.
+    const isOverlapAvoided =
+        !isContinuousScale(state) &&
+        shouldAvoidTimeLabelOverlap(
+            getConfigValue(state.config, 'chart.grid.labels.xAxisLabels', {}),
+        );
+
     if (
+        !isOverlapAvoided &&
         getConfigValue(
             state.config,
             'chart.grid.labels.xAxisLabels.autoRotate.enable',

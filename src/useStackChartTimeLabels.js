@@ -3,6 +3,8 @@ import { buildDisplayedTimeLabels, getEffectiveTimeLabelModulo } from './lib';
 import { useLocale } from './useLocale';
 import { useTimeLabels } from './useTimeLabels';
 import { useDateTime } from './useDateTime';
+import { shouldAvoidTimeLabelOverlap } from './timeLabelOverlap';
+import { avoidTimeLabelOverlap } from './useTimeLabelOverlap';
 
 export function useStackChartTimeLabels({
     cfgTimeLabels,
@@ -14,6 +16,7 @@ export function useStackChartTimeLabels({
     cfgChart,
     cfgTooltip,
     getCategoryLabels,
+    getLabelGeometry,
 }) {
     const categoryLabels = computed(() => getCategoryLabels?.());
 
@@ -98,7 +101,10 @@ export function useStackChartTimeLabels({
             isZoomed,
         });
     });
-    function getDisplayedTimeLabels(selectedIndex) {
+    function getDisplayedTimeLabels(
+        selectedIndex,
+        { avoidOverlap = true } = {},
+    ) {
         if (getCategoryLabels) {
             const labels = categoryLabels.value;
             if (labels)
@@ -132,6 +138,19 @@ export function useStackChartTimeLabels({
             selectedIndex,
             maxS,
         );
+
+        if (
+            avoidOverlap &&
+            displayed.length &&
+            shouldAvoidTimeLabelOverlap(cfg)
+        ) {
+            return avoidTimeLabelOverlap({
+                cfg,
+                labels: displayed,
+                texts: visTexts,
+                ...getLabelGeometry(),
+            });
+        }
 
         if (
             !cfg.showFirstAndLast ||
