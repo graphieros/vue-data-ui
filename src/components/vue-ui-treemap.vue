@@ -47,6 +47,10 @@ import {
     emitCopyAlt,
 } from '../lib';
 import { generateTreemap } from '../treemap';
+import {
+    createRectTransition,
+    interpolateRectTransition,
+} from '../treemapTransition';
 import { COMMON_RULES, useHints } from '../useHints';
 import { useConfig } from '../useConfig';
 import { useLoading } from '../useLoading';
@@ -54,6 +58,7 @@ import { usePrinter } from '../usePrinter';
 
 import { useResponsive } from '../useResponsive';
 import { useChartExport } from '../useChartExport';
+import { useFrameAnimation } from '../useFrameAnimation';
 import { useTransitions } from '../useTransitions.js';
 import { useUserOptionState } from '../useUserOptionState';
 import { useChartAccessibility } from '../useChartAccessibility';
@@ -1325,11 +1330,20 @@ function onTrapLeave({ datapoint, seriesIndex }) {
     activeTooltipIndex.value = null;
     tooltipTriggerMode.value = 'pointer';
     if (FINAL_CONFIG.value.events.datapointLeave) {
-        FINAL_CONFIG.value.events.datapointLeave({ datapoint, seriesIndex });
+        FINAL_CONFIG.value.events.datapointLeave(
+            entered?.datapoint.id === datapoint.id
+                ? entered
+                : { datapoint, seriesIndex },
+        );
     }
+    entered = null;
 }
 
 const dataTooltipSlot = ref(null);
+
+// An animation makes the pointer leave an item which may be gone from the data:
+// datapointLeave then reports what datapointEnter did.
+let entered = null;
 
 function useTooltip({ datapoint, seriesIndex, triggerMode = 'pointer' }) {
     if (allSegregated.value) return;
@@ -1342,6 +1356,7 @@ function useTooltip({ datapoint, seriesIndex, triggerMode = 'pointer' }) {
     activeTooltipIndex.value = seriesIndex;
     tooltipTriggerMode.value = triggerMode;
     selectedRect.value = datapoint;
+    entered = { datapoint, seriesIndex };
     dataTooltipSlot.value = {
         datapoint,
         seriesIndex,
@@ -1817,6 +1832,148 @@ const treemapLabels = computed(() => {
         .filter(Boolean);
 });
 
+/***************************************************************************************************
+ * Animation, when drilling or toggling series
+ *
+ * CSS can move a rect, but not the ones entering or leaving, nor the labels.
+ * Only what is drawn is animated: squarified always holds the final layout.
+ **************************************************************************************************/
+const animation = shallowRef(null);
+let currentTransition = null;
+
+const {
+    canAnimate,
+    start: startAnimation,
+    stop: stopAnimation,
+    settled,
+    isSettling,
+} = useFrameAnimation({
+    isEnabled: () =>
+        transitionEnabled.value && !loading.value && readyTeleport.value,
+    onStop: () => {
+        animation.value = null;
+        currentTransition = null;
+    },
+});
+
+// CSS and frame by frame animations would add up
+const isCssTransition = computed(
+    () => transitionEnabled.value && !animation.value && !isSettling.value,
+);
+
+function createDrawnItems(rects, labels) {
+    const labelsById = new Map(labels.map((label) => [label.key, label]));
+    return rects.map((rect, seriesIndex) => {
+        const label = labelsById.get(getTreemapLabelCacheKey(rect));
+        return {
+            rect,
+            seriesIndex,
+            label,
+            fontSize: slots.rect
+                ? calcFontSize(rect, seriesIndex)
+                : label?.lines[0]?.fontSize,
+        };
+    });
+}
+
+const drawnRects = computed(
+    () =>
+        animation.value?.items ??
+        squarified.value.map((rect, seriesIndex) => ({ rect, seriesIndex })),
+);
+
+const drawnLabels = computed(() => {
+    if (!animation.value) return treemapLabels.value;
+    return animation.value.items
+        .filter(({ label, labelOpacity }) => label && labelOpacity > 0)
+        .map(({ rect, label, fontSize, labelFontSize, labelOpacity }) => ({
+            ...label,
+            opacity: labelOpacity,
+            clipX: rect.x0,
+            clipY: rect.y0,
+            clipWidth: getWidth(rect),
+            clipHeight: getHeight(rect),
+            translate: `translate(${rect.x0}, ${rect.y0}) scale(${fontSize / labelFontSize})`,
+        }));
+});
+
+// Identifies what is displayed: a change of the layout alone does not animate
+const viewKey = computed(() =>
+    JSON.stringify([segregated.value, getCurrentZoomId()]),
+);
+let previousZoomId = null;
+
+function hasSameRects(items, rects) {
+    const ids = new Set(items.map(({ rect }) => rect.id));
+    return ids.size === rects.length && rects.every((rect) => ids.has(rect.id));
+}
+
+// Once mounted, not to compute the layout before the first render
+onMounted(() => {
+    watch(
+        [squarified, treemapLabels, viewKey],
+        (
+            [rects, labels, key],
+            [previousRects, previousLabels, previousKey],
+        ) => {
+            const zoomId = getCurrentZoomId();
+
+            if (key !== previousKey) {
+                const anchorIds = [zoomId, previousZoomId];
+                previousZoomId = zoomId;
+                if (!canAnimate()) {
+                    stopAnimation();
+                    return;
+                }
+                // Start from the rects on screen when interrupting an animation
+                const from =
+                    animation.value?.items ??
+                    createDrawnItems(previousRects, previousLabels);
+                const to = createDrawnItems(rects, labels);
+                const isIn = (items, id) =>
+                    items.some(({ rect }) => rect.id === id);
+                const anchorId =
+                    anchorIds.find(
+                        (id) => id && isIn(from, id) && isIn(to, id),
+                    ) ?? null;
+                currentTransition = {
+                    from,
+                    to,
+                    anchorId,
+                    items: createRectTransition({ from, to, anchorId }),
+                };
+                startAnimation((progress) => {
+                    animation.value = {
+                        items: interpolateRectTransition(
+                            currentTransition.items,
+                            progress,
+                        ),
+                        // Rects following a zoom go past the edges of the chart
+                        clip: anchorId !== null,
+                    };
+                });
+                return;
+            }
+
+            if (!currentTransition) return;
+
+            // The breadcrumbs shown by a drill resize the chart: adjust the target
+            if (canAnimate() && hasSameRects(currentTransition.to, rects)) {
+                const { from, anchorId } = currentTransition;
+                const to = createDrawnItems(rects, labels);
+                currentTransition = {
+                    from,
+                    to,
+                    anchorId,
+                    items: createRectTransition({ from, to, anchorId }),
+                };
+                return;
+            }
+            stopAnimation();
+        },
+    );
+});
+
 let treemapMeasureCanvas;
 
 function getTreemapMeasureContext() {
@@ -2000,13 +2157,20 @@ const a11yTable = computed(() => {
 
 const textColor = computed(() => cfgChart.value.color);
 
+const settledExports = {
+    pdf: settled(generatePdf),
+    callback: settled(() => {}),
+    image: settled(onGenerateImage),
+    svg: settled(generateSvg),
+};
+
 defineExpose({
     getData,
-    getImage,
+    getImage: settled(getImage),
     generateCsv,
-    generateImage,
-    generateSvg,
-    generatePdf,
+    generateImage: settled(generateImage),
+    generateSvg: settled(generateSvg),
+    generatePdf: settled(generatePdf),
     hideSeries,
     showSeries,
     toggleTable,
@@ -2131,10 +2295,11 @@ const annotationViewport = computed(() =>
             :isCursorPointer="isCursorPointer"
             :isZoom="mutableConfig.showZoom"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
             @generateCsv="generateCsv"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTable="toggleTable"
             @toggleTooltip="toggleTooltip"
             @toggleAnnotator="toggleAnnotator"
@@ -2253,7 +2418,7 @@ const annotationViewport = computed(() =>
                 }"
                 data-cy="treemap-svg"
                 :viewBox="`${viewBox.x} ${viewBox.y} ${viewBox.width <= 0 ? 10 : viewBox.width} ${viewBox.height <= 0 ? 10 : viewBox.height}`"
-                :style="`max-width:100%; overflow:${shouldClipPanZoom ? 'hidden' : 'visible'}; background:transparent;color:${cfgChart.color}`"
+                :style="`max-width:100%; overflow:${shouldClipPanZoom || animation?.clip ? 'hidden' : 'visible'}; background:transparent;color:${cfgChart.color}`"
                 tabindex="0"
                 @focus="onSvgFocus"
                 @blur="onSvgBlur"
@@ -2278,7 +2443,7 @@ const annotationViewport = computed(() =>
                     }"
                 />
 
-                <g v-for="(rect, _i) in squarified" :key="`tgrad_${rect.id}`">
+                <g v-for="{ rect } in drawnRects" :key="`tgrad_${rect.id}`">
                     <defs v-if="cfgLayout.rects.gradient.show">
                         <DefGrad
                             t="radial"
@@ -2303,7 +2468,7 @@ const annotationViewport = computed(() =>
                 <!-- PARENT WRAPPERS -->
                 <g>
                     <g
-                        v-for="(rect, i) in squarified"
+                        v-for="{ rect, seriesIndex: i } in drawnRects"
                         :key="`rect_${rect.id}_${rect.depth}`"
                     >
                         <rect
@@ -2344,12 +2509,10 @@ const annotationViewport = computed(() =>
                             @mouseleave="
                                 onTrapLeave({ datapoint: rect, seriesIndex: i })
                             "
-                            :style="`opacity:${selectedRect ? (selectedRect.id === rect.id ? 1 : cfgLayout.rects.selected.unselectedOpacity) : 1}`"
+                            :style="`opacity:${selectedRect ? (selectedRect.id === rect.id ? 1 : cfgLayout.rects.selected.unselectedOpacity) : 1};${animation ? 'pointer-events:none' : ''}`"
                             :class="[
                                 'vue-ui-treemap-rect',
-                                transitionEnabled
-                                    ? 'vue-data-ui-transition'
-                                    : '',
+                                isCssTransition ? 'vue-data-ui-transition' : '',
                                 isCurrentZoomTarget(rect)
                                     ? 'vue-data-ui-zoom-minus'
                                     : 'vue-data-ui-zoom-plus',
@@ -2358,8 +2521,9 @@ const annotationViewport = computed(() =>
                     </g>
 
                     <g
-                        v-for="label in treemapLabels"
+                        v-for="label in drawnLabels"
                         :key="label.key"
+                        :opacity="label.opacity"
                         style="pointer-events: none"
                     >
                         <defs>
@@ -2370,7 +2534,7 @@ const annotationViewport = computed(() =>
                                 <rect
                                     :class="{
                                         'vue-data-ui-transition':
-                                            transitionEnabled,
+                                            isCssTransition,
                                     }"
                                     :x="label.clipX"
                                     :y="label.clipY"
@@ -2384,7 +2548,7 @@ const annotationViewport = computed(() =>
                                 <g
                                     :class="{
                                         'vue-data-ui-transition':
-                                            transitionEnabled,
+                                            isCssTransition,
                                     }"
                                     :transform="
                                         getTreemapLabelZoomTransform(label)
@@ -2409,7 +2573,7 @@ const annotationViewport = computed(() =>
                                             :font-weight="line.fontWeight"
                                             :class="{
                                                 'vue-data-ui-transition':
-                                                    transitionEnabled,
+                                                    isCssTransition,
                                             }"
                                             text-anchor="start"
                                             dominant-baseline="text-before-edge"
@@ -2424,7 +2588,11 @@ const annotationViewport = computed(() =>
 
                     <g v-if="$slots.rect">
                         <g
-                            v-for="(rect, i) in squarified"
+                            v-for="{
+                                rect,
+                                seriesIndex: i,
+                                fontSize,
+                            } in drawnRects"
                             :key="`slot_${rect.id}_${rect.depth}`"
                         >
                             <foreignObject
@@ -2460,7 +2628,9 @@ const annotationViewport = computed(() =>
                                                 shouldShowLabelByProportion(
                                                     rect,
                                                 ) || isZoom,
-                                            fontSize: calcFontSize(rect, i),
+                                            fontSize:
+                                                fontSize ??
+                                                calcFontSize(rect, i),
                                             isZoom,
                                             textColor: adaptColorToBackground(
                                                 rect.color,
