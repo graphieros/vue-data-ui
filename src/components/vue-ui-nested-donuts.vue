@@ -51,6 +51,7 @@ import {
 import { buildValuePercentageLabel } from '../labelUtils';
 import { COMMON_RULES, useHints } from '../useHints';
 import { useConfig } from '../useConfig';
+import { afterSettling, prefersReducedMotion } from '../useFrameAnimation';
 import { useLoading } from '../useLoading';
 import { usePrinter } from '../usePrinter';
 import { resolveChartConfigWithPalette } from '../resolveChartConfig';
@@ -630,14 +631,40 @@ function visibleDataset(overrides = {}) {
 const md = computed(() => visibleDataset());
 const mutableDataset = computed(() => visibleDataset(animatedOverrides.value));
 
+// A series being hidden is hidden, even if it is still on screen.
+function isSerieHidden(id) {
+    const pending = toggleAnimations.get(id);
+    return pending ? !pending.show : segregated.value.includes(id);
+}
+
+function canAnimateToggles() {
+    const { show, durationMs } = FINAL_CONFIG.value.serieToggleAnimation;
+    const duration = Number(durationMs);
+    return (
+        show &&
+        Number.isFinite(duration) &&
+        duration > 0 &&
+        !prefersReducedMotion()
+    );
+}
+
 function toggleLegend(legendSet) {
-    cancelAnimations();
+    cancelStartup();
     const ids = legendSet.map((item) => item.id);
-    if (legendSet.some((l) => segregated.value.includes(l.id))) {
-        const removeIds = new Set(ids);
-        segregated.value = segregated.value.filter((id) => !removeIds.has(id));
+    const hidden = ids.filter(isSerieHidden);
+    // Shares do not change when all the series of a ring grow at once
+    if (hidden.length && hidden.length < ids.length && canAnimateToggles()) {
+        hidden.forEach((id) => startToggle(id, { show: true, isSilent: true }));
     } else {
-        segregated.value.push(...ids);
+        const toggled = new Set(ids);
+        ids.forEach(cancelToggle);
+        animatedOverrides.value = Object.fromEntries(
+            Object.entries(animatedOverrides.value).filter(
+                ([id]) => !toggled.has(id),
+            ),
+        );
+        segregated.value = segregated.value.filter((id) => !toggled.has(id));
+        if (!hidden.length) segregated.value.push(...ids);
     }
     emit('selectLegend', md.value);
 }
@@ -646,55 +673,50 @@ function segregateDonut(item) {
     const target = seriesById.value.get(item.id);
     if (!target) return;
     cancelStartup();
-    const pending = toggleAnimations.get(item.id);
-    const show = pending ? !pending.show : segregated.value.includes(item.id);
+    const show = isSerieHidden(item.id);
     const group = preparedDataset.value[target.datasetIndex];
-    if (
-        !show &&
-        group.series.filter(
-            (s) =>
-                !segregated.value.includes(s.id) &&
-                toggleAnimations.get(s.id)?.show !== false,
-        ).length <= 1
-    )
+    if (!show && group.series.filter((s) => !isSerieHidden(s.id)).length <= 1)
         return;
-    const from = animatedOverrides.value[item.id] ?? (show ? 0 : target.value);
-    cancelToggle(item.id);
-    if (show)
-        segregated.value = segregated.value.filter((id) => id !== item.id);
+    startToggle(item.id, { show });
+}
+
+function startToggle(id, { show, isSilent = false }) {
+    const target = seriesById.value.get(id);
+    const from = animatedOverrides.value[id] ?? (show ? 0 : target.value);
+    cancelToggle(id);
+    if (show) segregated.value = segregated.value.filter((el) => el !== id);
     const finish = () => {
-        if (!show && !segregated.value.includes(item.id))
-            segregated.value.push(item.id);
-        const { [item.id]: _removed, ...rest } = animatedOverrides.value;
+        if (!show && !segregated.value.includes(id)) segregated.value.push(id);
+        const { [id]: _removed, ...rest } = animatedOverrides.value;
         animatedOverrides.value = rest;
-        toggleAnimations.delete(item.id);
-        emit('selectLegend', md.value);
+        cancelToggle(id);
+        if (!isSilent) emit('selectLegend', md.value);
     };
-    const duration = Number(FINAL_CONFIG.value.serieToggleAnimation.durationMs);
-    if (
-        !FINAL_CONFIG.value.serieToggleAnimation.show ||
-        !Number.isFinite(duration) ||
-        duration <= 0
-    ) {
+    if (!canAnimateToggles()) {
         finish();
         return;
     }
-    const animation = { show, frame: null };
-    toggleAnimations.set(item.id, animation);
+    const duration = Number(FINAL_CONFIG.value.serieToggleAnimation.durationMs);
+    const animation = { show, frame: null, finish };
+    toggleAnimations.set(id, animation);
     const to = show ? target.value : 0;
-    animatedOverrides.value = { ...animatedOverrides.value, [item.id]: from };
+    animatedOverrides.value = { ...animatedOverrides.value, [id]: from };
     const start = performance.now();
     function step(now) {
-        if (disposed || toggleAnimations.get(item.id) !== animation) return;
+        if (disposed || toggleAnimations.get(id) !== animation) return;
         const t = Math.min(1, Math.max(0, (now - start) / duration));
         animatedOverrides.value = {
             ...animatedOverrides.value,
-            [item.id]: from + (to - from) * easeOutCubic(t),
+            [id]: from + (to - from) * easeOutCubic(t),
         };
         if (t < 1) animation.frame = requestAnimationFrame(step);
         else finish();
     }
     animation.frame = requestAnimationFrame(step);
+}
+
+function finishToggles() {
+    [...toggleAnimations.values()].forEach(({ finish }) => finish());
 }
 
 function validSeriesToToggle(name) {
@@ -730,11 +752,7 @@ function showSeries(name) {
     if (dp === null) return;
 
     dp.forEach((el) => {
-        if (
-            segregated.value.includes(el.id) ||
-            toggleAnimations.get(el.id)?.show === false
-        )
-            segregateDonut(el);
+        if (isSerieHidden(el.id)) segregateDonut(el);
     });
 }
 
@@ -749,11 +767,7 @@ function hideSeries(name) {
     const dp = validSeriesToToggle(name);
     if (dp === null) return;
     dp.forEach((el) => {
-        if (
-            !segregated.value.includes(el.id) &&
-            toggleAnimations.get(el.id)?.show !== false
-        )
-            segregateDonut(el);
+        if (!isSerieHidden(el.id)) segregateDonut(el);
     });
 }
 
@@ -1487,14 +1501,22 @@ watch(flatArcs, (arcs) => {
     });
 });
 
+// Never export a running legend animation
+const settledExports = {
+    pdf: afterSettling(finishToggles, generatePdf),
+    callback: afterSettling(finishToggles, () => {}),
+    image: afterSettling(finishToggles, onGenerateImage),
+    svg: afterSettling(finishToggles, generateSvg),
+};
+
 defineExpose({
     autoSize,
     getData,
-    getImage,
-    generatePdf,
+    getImage: afterSettling(finishToggles, getImage),
+    generatePdf: settledExports.pdf,
     generateCsv,
-    generateImage,
-    generateSvg,
+    generateImage: afterSettling(finishToggles, generateImage),
+    generateSvg: settledExports.svg,
     hideSeries,
     showSeries,
     toggleTable,
@@ -1606,10 +1628,11 @@ defineExpose({
             :tableDialog="FINAL_CONFIG.table.useDialog"
             :isCursorPointer="isCursorPointer"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
             @generateCsv="generateCsv"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTable="toggleTable"
             @toggleLabels="toggleLabels"
             @toggleTooltip="toggleTooltip"

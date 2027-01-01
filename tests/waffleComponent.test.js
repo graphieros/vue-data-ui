@@ -9,11 +9,13 @@ const dataset = [
     { name: 'B', values: [20] },
     { name: 'C', values: [30] },
 ];
-let wrappers, frames, id, observers;
+let wrappers, frames, id, now, observers;
 beforeEach(() => {
     wrappers = [];
     frames = new Map();
     id = 0;
+    now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
     observers = [];
     vi.stubGlobal('matchMedia', () => ({
         matches: false,
@@ -65,7 +67,8 @@ async function chart(config = {}, data = dataset) {
 function tick() {
     const callbacks = [...frames.values()];
     frames.clear();
-    callbacks.forEach((cb) => cb());
+    now += 16;
+    callbacks.forEach((cb) => cb(now));
 }
 function finish() {
     for (let i = 0; frames.size && i < 500; i++) tick();

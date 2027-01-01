@@ -59,6 +59,8 @@ import { useNestedProp } from '../useNestedProp';
 import { useThemeCheck } from '../useThemeCheck.js';
 import { useChartExport } from '../useChartExport.js';
 import { useTransitions } from '../useTransitions.js';
+import { useToggleFade } from '../useToggleFade';
+import { afterSettling } from '../useFrameAnimation';
 import { useTableResponsive } from '../useTableResponsive';
 import { useUserOptionState } from '../useUserOptionState';
 import { useChartAccessibility } from '../useChartAccessibility.js';
@@ -1602,14 +1604,28 @@ const a11yTable = computed(() => {
     };
 });
 
+const { settle } = useToggleFade({
+    svgRef,
+    hiddenIds: segregated,
+    isEnabled: () => transitionEnabled.value && !loading.value,
+});
+
+// Never export a running transition
+const settledExports = {
+    pdf: afterSettling(settle, generatePdf),
+    callback: afterSettling(settle, () => {}),
+    image: afterSettling(settle, onGenerateImage),
+    svg: afterSettling(settle, generateSvg),
+};
+
 defineExpose({
     autoSize,
     getData,
-    getImage,
-    generatePdf,
+    getImage: afterSettling(settle, getImage),
+    generatePdf: settledExports.pdf,
     generateCsv,
-    generateImage,
-    generateSvg,
+    generateImage: afterSettling(settle, generateImage),
+    generateSvg: settledExports.svg,
     hideSeries,
     showSeries,
     toggleTable,
@@ -1726,10 +1742,11 @@ defineExpose({
             :tableDialog="FINAL_CONFIG.table.useDialog"
             :isCursorPointer="isCursorPointer"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
             @generateCsv="generateCsv"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTable="toggleTable"
             @toggleSort="toggleSort"
             @toggleTooltip="toggleTooltip"
@@ -1878,9 +1895,9 @@ defineExpose({
                             y1="0%"
                             x2="100%"
                             y2="0%"
-                            v-for="(bar, i) in bars"
-                            :id="`vertical_bar_gradient_${uid}_${i}`"
-                            :key="`vertical_bar_gradient_${uid}_${i}`"
+                            v-for="bar in immutableBars"
+                            :id="`vertical_bar_gradient_${bar.id}`"
+                            :key="`vertical_bar_gradient_${bar.id}`"
                             :stops="[
                                 ['0%', bar.color, 1],
                                 [
@@ -1896,7 +1913,7 @@ defineExpose({
                     </defs>
 
                     <g v-if="$slots.pattern">
-                        <defs v-for="bar in bars">
+                        <defs v-for="bar in immutableBars">
                             <slot
                                 name="pattern"
                                 v-bind="{
@@ -1908,7 +1925,11 @@ defineExpose({
                     </g>
 
                     <template v-if="cfgBars.rowColor">
-                        <g v-for="(bar, i) in bars" :key="`row_${bar.id}`">
+                        <g
+                            v-for="(bar, i) in bars"
+                            :key="`row_${bar.id}`"
+                            :data-vdui-item="bar.parentId ?? bar.id"
+                        >
                             <!-- BAR GUTTERS -->
                             <rect
                                 :x="0"
@@ -1928,6 +1949,7 @@ defineExpose({
                     <g
                         v-for="(serie, i) in bars"
                         :key="`underlayer_${serie.id}`"
+                        :data-vdui-item="serie.parentId ?? serie.id"
                     >
                         <!-- UNDERLAYER -->
                         <rect
@@ -1941,14 +1963,18 @@ defineExpose({
                         />
                     </g>
 
-                    <g v-for="(serie, i) in bars" :key="`barloop_${serie.id}`">
+                    <g
+                        v-for="(serie, i) in bars"
+                        :key="`barloop_${serie.id}`"
+                        :data-vdui-item="serie.parentId ?? serie.id"
+                    >
                         <!-- BARS -->
                         <rect
                             data-cy="datapoint-bar"
                             v-bind="barLayouts[i]"
                             :fill="
                                 cfgBars.useGradient
-                                    ? `url(#vertical_bar_gradient_${uid}_${i})`
+                                    ? `url(#vertical_bar_gradient_${serie.id})`
                                     : setOpacity(
                                           serie.color,
                                           cfgBars.fillOpacity,
@@ -2011,6 +2037,7 @@ defineExpose({
                         <g
                             v-for="(serie, i) in bars"
                             :key="`pn_${serie.id}`"
+                            :data-vdui-item="serie.parentId ?? serie.id"
                             class="vue-ui-horizontal-bar-parent-label"
                         >
                             <rect
@@ -2127,6 +2154,7 @@ defineExpose({
                         <g
                             v-for="(serie, i) in bars"
                             :key="`vislab_${serie.id}`"
+                            :data-vdui-item="serie.parentId ?? serie.id"
                             class="vue-ui-horizontal-bar-child-label"
                         >
                             <!-- CHILDREN | LONELY PARENTS NAMES -->
@@ -2176,6 +2204,7 @@ defineExpose({
                         <g
                             v-for="(serie, i) in bars"
                             :key="`sdl_${serie.id}`"
+                            :data-vdui-item="serie.parentId ?? serie.id"
                             class="vue-ui-horizontal-bar-child-label"
                         >
                             <text

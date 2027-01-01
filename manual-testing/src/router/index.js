@@ -5,6 +5,7 @@ const components = [
     'ArenaVueUiStackline',
     'ArenaVueUiXy',
     'ArenaVueUiDonut',
+    'ArenaVueUiSunburst',
     'ArenaVueUiTreemap',
     'ArenaVueUiWaffle',
     'ArenaVueUiRadar',

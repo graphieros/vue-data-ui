@@ -1735,6 +1735,106 @@ export function useConfig(options = {}) {
         },
     };
 
+    const vue_ui_sunburst = {
+        devHints: DEV_HINTS,
+        skeletonDataset: null,
+        skeletonConfig: null,
+        debug: false,
+        loading: false,
+        responsive: false,
+        a11y: {
+            ...A11Y,
+            translations: {
+                ...A11Y.translations,
+                keyboardNavigation:
+                    'Use the left and right arrow keys to move between siblings, up and down to move between levels, Enter to drill down, and Escape to clear the selection',
+            },
+        },
+        transitions: TRANSITIONS,
+        events: DATAPOINT_EVENTS(),
+        theme: '',
+        customPalette: [],
+        userOptions: USER_OPTIONS_ENABLED(
+            'tooltip pdf csv img table fullscreen annotator svg',
+        ),
+        style: {
+            fontFamily: 'inherit',
+            chart: {
+                backgroundColor: COLOR_BACKGROUND,
+                color: COLOR_TEXT_PRIMARY,
+                height: 500,
+                width: 500,
+                padding: PADDING([12, 12, 12, 12]),
+                layout: {
+                    sorted: true,
+                    maxDepth: 0,
+                    startAngle: 0,
+                    innerRadiusRatio: 0.2,
+                    arcs: {
+                        stroke: COLOR_BACKGROUND,
+                        strokeWidth: 1,
+                        lightenRatio: 0.15,
+                        selected: {
+                            stroke: COLOR_BACKGROUND,
+                            strokeWidth: 1,
+                            unselectedOpacity: 0.4,
+                        },
+                    },
+                    labels: {
+                        show: true,
+                        fontSize: FONT._14,
+                        minFontSize: FONT._8,
+                        bold: false,
+                        showValue: false,
+                        hideUnderProportion: 0,
+                        prefix: '',
+                        suffix: '',
+                        rounding: 0,
+                        formatter: null,
+                    },
+                    center: {
+                        show: true,
+                        totalLabel: 'Total',
+                        name: {
+                            show: true,
+                            color: COLOR_TEXT_PRIMARY,
+                            fontSize: FONT._14,
+                            bold: false,
+                        },
+                        value: {
+                            show: true,
+                            color: COLOR_TEXT_PRIMARY,
+                            fontSize: FONT._18,
+                            bold: true,
+                        },
+                    },
+                },
+                legend: {
+                    ...LEGEND,
+                    roundingValue: 0,
+                    roundingPercentage: 0,
+                    showValue: true,
+                    showPercentage: true,
+                    position: 'bottom',
+                },
+                title: TITLE,
+                tooltip: {
+                    ...TOOLTIP,
+                    showPercentage: true,
+                    roundingValue: 0,
+                    roundingPercentage: 0,
+                },
+            },
+        },
+        table: {
+            ...TABLE,
+            useDialog: false,
+            columnNames: SERIES_VALUE_PERCENTAGE_COLUMNS(),
+            th: TABLE_TH,
+            td: TABLE_TD_ROUNDED(),
+        },
+    };
+
     const vue_ui_treemap = {
         devHints: DEV_HINTS,
         skeletonDataset: null,
@@ -7864,6 +7964,7 @@ export function useConfig(options = {}) {
         vue_ui_graph,
         vue_ui_xy,
         vue_ui_donut,
+        vue_ui_sunburst,
         vue_ui_treemap,
         vue_ui_waffle,
         vue_ui_radar,

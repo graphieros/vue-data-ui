@@ -47,6 +47,7 @@ export { default as VueUiTableSparkline } from './components/vue-ui-table-sparkl
 export { default as VueUiThermometer } from './components/vue-ui-thermometer.vue';
 export { default as VueUiTimer } from './components/vue-ui-timer.vue';
 export { default as VueUiTiremarks } from './components/vue-ui-tiremarks.vue';
+export { default as VueUiSunburst } from './components/vue-ui-sunburst.vue';
 export { default as VueUiTreemap } from './components/vue-ui-treemap.vue';
 export { default as VueUiVerticalBar } from './components/vue-ui-horizontal-bar.vue'; // Legacy support
 export { default as VueUiHorizontalBar } from './components/vue-ui-horizontal-bar.vue';

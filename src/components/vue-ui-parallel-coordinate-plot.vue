@@ -1524,7 +1524,10 @@ watch(
                     </template>
                 </g>
 
-                <g v-for="(serie, S) in mutableDataset">
+                <g
+                    v-for="(serie, S) in mutableDataset"
+                    :key="`serie_${serie.seriesIndex}`"
+                >
                     <!-- DATAPOINTS -->
                     <g v-for="(serieSet, i) in serie.series">
                         <!-- PLOTS -->
@@ -1657,7 +1660,10 @@ watch(
                     </g>
                 </g>
 
-                <g v-for="(serie, S) in mutableDataset">
+                <g
+                    v-for="(serie, S) in mutableDataset"
+                    :key="`serie_${serie.seriesIndex}`"
+                >
                     <!-- DATALABELS -->
                     <g v-for="(serieSet, i) in serie.series">
                         <!-- LABELS -->

@@ -44,9 +44,11 @@ import {
     treeShake,
     deepClone,
     emitCopyAlt,
+    easeOutCubic,
 } from '../lib';
 import { COMMON_RULES, useHints } from '../useHints';
 import { useConfig } from '../useConfig';
+import { afterSettling, prefersReducedMotion } from '../useFrameAnimation';
 import { useSvgLabelLayout } from '../useSvgLabelLayout';
 import { useLoading } from '../useLoading';
 import { usePrinter } from '../usePrinter';
@@ -447,6 +449,7 @@ function getBlurFilter(id) {
 }
 
 function toggleLegend() {
+    if (chartType.value === detector.chartType.DONUT && showAllDonut()) return;
     cancelDonutAnimations();
     if (chartType.value === detector.chartType.DONUT)
         formattedDataset.value = fd.value;
@@ -487,6 +490,7 @@ function segregate(id, len) {
     }
 }
 
+const DONUT_TOGGLE_DURATION = 500;
 const donutAnimations = new Map();
 const isSegregatingDonut = ref(false);
 
@@ -517,41 +521,119 @@ function setDonutValue(id, value) {
     };
 }
 
-function segregateDonut(arc, ds) {
-    const previous = donutAnimations.get(arc.id);
-    if (previous) return;
-    const restoring = segregated.value.includes(arc.id);
-    if (!restoring && ds.length <= 1) {
+// An arc being hidden is hidden, even if it is still on screen.
+function isDonutArcHidden(id) {
+    const animation = donutAnimations.get(id);
+    return animation ? !animation.show : segregated.value.includes(id);
+}
+
+function getDonutTarget(id) {
+    return getDonutValue(
+        fd.value?.dataset.find((_, index) => id === `donut_${index}`),
+    );
+}
+
+function segregateDonut(arc) {
+    const show = isDonutArcHidden(arc.id);
+    if (
+        !show &&
+        donut.value.legend.filter(({ id }) => !isDonutArcHidden(id)).length <= 1
+    ) {
         emit('selectLegend', donut.value.dataset);
         return;
     }
-    const targetValue = getDonutValue(
-        fd.value?.dataset.find((_, index) => arc.id === `donut_${index}`),
+    toggleDonutArc(arc.id, { show });
+}
+
+// Returns false when there is nothing to animate.
+function showAllDonut() {
+    const ids = donut.value.legend.map(({ id }) => id);
+    const hidden = ids.filter(isDonutArcHidden);
+    // Shares do not change when all the arcs grow at once
+    if (
+        !hidden.length ||
+        hidden.length === ids.length ||
+        prefersReducedMotion()
+    ) {
+        return false;
+    }
+    const from = new Map(
+        hidden.map((id) => [id, donutAnimations.get(id)?.value ?? 0]),
     );
-    let value = arc.value;
-    if (restoring)
-        segregated.value = segregated.value.filter((id) => id !== arc.id);
-    const animation = { frame: null };
-    donutAnimations.set(arc.id, animation);
+    cancelDonutAnimations();
+    formattedDataset.value = fd.value;
+    segregated.value = [];
+    emit('selectLegend', donut.value.dataset);
+    hidden.forEach((id) =>
+        toggleDonutArc(id, { show: true, isSilent: true, from: from.get(id) }),
+    );
+    return true;
+}
+
+function toggleDonutArc(id, { show, isSilent = false, from }) {
+    const target = getDonutTarget(id);
+    const previous = donutAnimations.get(id);
+    if (previous) cancelAnimationFrame(previous.frame);
+    const initial = from ?? previous?.value ?? (show ? 0 : target);
+    const to = show ? target : 0;
+    const animation = { show, frame: null, value: initial, finish };
+    donutAnimations.set(id, animation);
     isSegregatingDonut.value = true;
-    function animate() {
-        if (donutAnimations.get(arc.id) !== animation) return;
-        if (
-            targetValue === 0 ||
-            (restoring ? value > targetValue : value < targetValue / 100)
-        ) {
-            setDonutValue(arc.id, restoring ? targetValue : 0);
-            if (!restoring) segregated.value.push(arc.id);
-            donutAnimations.delete(arc.id);
-            isSegregatingDonut.value = donutAnimations.size > 0;
-            emit('selectLegend', donut.value.dataset);
+
+    function finish() {
+        cancelAnimationFrame(animation.frame);
+        setDonutValue(id, to);
+        if (!show) segregated.value.push(id);
+        donutAnimations.delete(id);
+        isSegregatingDonut.value = donutAnimations.size > 0;
+        if (!isSilent) emit('selectLegend', donut.value.dataset);
+    }
+
+    function draw(value) {
+        animation.value = value;
+        // With 0, getDonutValue would look for the value under another key
+        setDonutValue(id, value || target / 1e6);
+    }
+
+    if (show) segregated.value = segregated.value.filter((el) => el !== id);
+    if (target === 0 || prefersReducedMotion()) {
+        finish();
+        return;
+    }
+    const start = performance.now();
+    function animate(now) {
+        if (donutAnimations.get(id) !== animation) return;
+        const progress = Math.max(0, (now - start) / DONUT_TOGGLE_DURATION);
+        if (progress >= 1) {
+            finish();
             return;
         }
-        value = restoring ? value + targetValue * 0.025 : value / 1.1;
-        setDonutValue(arc.id, value);
+        draw(initial + (to - initial) * easeOutCubic(progress));
         animation.frame = requestAnimationFrame(animate);
     }
-    animate();
+    draw(initial);
+    animation.frame = requestAnimationFrame(animate);
+}
+
+function finishDonutAnimations() {
+    [...donutAnimations.values()].forEach(({ finish }) => finish());
+}
+
+const DONUT_LABEL_FADE_SPAN = 7;
+
+// While an arc is toggled, its marker and labels fade before they are removed
+// under donutHideLabelUnderPercentage.
+function getDonutLabelOpacity(arc) {
+    if (!isSegregatingDonut.value || !donutAnimations.has(arc.id)) return 1;
+    const target = getDonutTarget(arc.id);
+    const fullShare = (target / (donut.value.total - arc.value + target)) * 100;
+    const fadeEnd = FINAL_CONFIG.value.donutHideLabelUnderPercentage;
+    // Small arcs are fully opaque at their full size, so nothing jumps
+    const fadeStart = Math.min(fadeEnd + DONUT_LABEL_FADE_SPAN, fullShare);
+    const share = arc.proportion * 100;
+    if (share <= fadeEnd) return 0;
+    if (share >= fadeStart) return 1;
+    return (share - fadeEnd) / (fadeStart - fadeEnd);
 }
 
 const commonSelectedIndex = ref(null);
@@ -2500,11 +2582,19 @@ const a11yTable = computed(() => {
     };
 });
 
+// Never export a running legend animation
+const settledExports = {
+    pdf: afterSettling(finishDonutAnimations, generatePdf),
+    callback: afterSettling(finishDonutAnimations, () => {}),
+    image: afterSettling(finishDonutAnimations, onGenerateImage),
+    svg: afterSettling(finishDonutAnimations, generateSvg),
+};
+
 defineExpose({
-    getImage,
-    generatePdf,
-    generateImage,
-    generateSvg,
+    getImage: afterSettling(finishDonutAnimations, getImage),
+    generatePdf: settledExports.pdf,
+    generateImage: afterSettling(finishDonutAnimations, generateImage),
+    generateSvg: settledExports.svg,
     toggleTooltip,
     toggleAnnotator,
     toggleFullscreen,
@@ -2637,9 +2727,10 @@ const annotationViewport = computed(() => {
             :printScale="FINAL_CONFIG.userOptionsPrint.scale"
             :isCursorPointer="isCursorPointer"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTooltip="toggleTooltip"
             @toggleAnnotator="toggleAnnotator"
             @copyAlt="copyAlt"
@@ -2766,6 +2857,7 @@ const annotationViewport = computed(() => {
                             <path
                                 data-cy="datapoint-donut-markers"
                                 v-if="donut.isArcBigEnough(arc)"
+                                :opacity="getDonutLabelOpacity(arc)"
                                 :d="
                                     calcNutArrowPath(
                                         arc,
@@ -2851,6 +2943,7 @@ const annotationViewport = computed(() => {
                             <circle
                                 data-cy="datapoint-donut-marker-circle"
                                 v-if="donut.isArcBigEnough(arc)"
+                                :opacity="getDonutLabelOpacity(arc)"
                                 :cx="calcMarkerOffsetX(arc).x"
                                 :cy="calcMarkerOffsetY(arc) - 3.7"
                                 :fill="arc.color"
@@ -2862,6 +2955,7 @@ const annotationViewport = computed(() => {
                             <text
                                 data-cy="datapoint-donut-label-value"
                                 v-if="donut.isArcBigEnough(arc)"
+                                :opacity="getDonutLabelOpacity(arc)"
                                 :text-anchor="
                                     calcMarkerOffsetX(arc, true, 20).anchor
                                 "
@@ -2891,6 +2985,7 @@ const annotationViewport = computed(() => {
                             <text
                                 data-cy="datapoint-donut-label-name"
                                 v-if="donut.isArcBigEnough(arc, true, 20)"
+                                :opacity="getDonutLabelOpacity(arc)"
                                 :text-anchor="calcMarkerOffsetX(arc).anchor"
                                 :x="calcMarkerOffsetX(arc, true).x"
                                 :y="
@@ -3622,13 +3717,13 @@ const annotationViewport = computed(() => {
                     <div
                         class="vue-ui-quick-chart-legend-item"
                         v-for="(legendItem, i) in donut.legend"
-                        @click="segregateDonut(legendItem, donut.dataset)"
+                        @click="segregateDonut(legendItem)"
                         :style="`cursor: ${donut.legend.length > 1 && isCursorPointer ? 'pointer' : 'default'}; opacity:${segregated.includes(legendItem.id) ? '0.5' : '1'}`"
                         role="button"
                         tabindex="0"
                         @keydown="
                             handleLegendKeydown($event, () => {
-                                segregateDonut(legendItem, donut.dataset);
+                                segregateDonut(legendItem);
                             })
                         "
                     >
@@ -3642,10 +3737,7 @@ const annotationViewport = computed(() => {
                                             legendItem.id,
                                         ),
                                         segregate: () => {
-                                            segregateDonut(
-                                                legendItem,
-                                                donut.dataset,
-                                            );
+                                            segregateDonut(legendItem);
                                         },
                                     },
                                 }"

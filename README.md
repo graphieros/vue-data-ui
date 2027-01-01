@@ -11,7 +11,7 @@
 [![License](https://npmx.dev/api/registry/badge/license/vue-data-ui)](https://npmx.dev/package/vue-data-ui)
 [![Types](https://npmx.dev/api/registry/badge/types/vue-data-ui)](https://npmx.dev/package/vue-data-ui)
 [![npm downloads](https://npmx.dev/api/registry/badge/downloads/vue-data-ui)](https://npmx.dev/package/vue-data-ui?modal=chart)
-[![Static Badge](https://npmx.dev/api/registry/badge/version/nuxt?color=22c55e&value=70&label=components)](https://vue-data-ui.graphieros.com)
+[![Static Badge](https://npmx.dev/api/registry/badge/version/nuxt?color=22c55e&value=71&label=components)](https://vue-data-ui.graphieros.com)
 [![GitHub issues](https://img.shields.io/github/issues/graphieros/vue-data-ui)](https://github.com/graphieros/vue-data-ui/issues)
 [![MadeWithVueJs.com shield](https://madewithvuejs.com/storage/repo-shields/4526-shield.svg)](https://madewithvuejs.com/p/vue-data-ui/shield-link)
 [![GitHub Repo stars](https://img.shields.io/github/stars/graphieros/vue-data-ui)](https://github.com/graphieros/vue-data-ui)
@@ -62,6 +62,7 @@ Available components
 - [VueUiStripPlot](https://vue-data-ui.graphieros.com/docs#vue-ui-strip-plot)
 - [VueUiThermometer](https://vue-data-ui.graphieros.com/docs#vue-ui-thermometer)
 - [VueUiTiremarks](https://vue-data-ui.graphieros.com/docs#vue-ui-tiremarks)
+- [VueUiSunburst](https://vue-data-ui.graphieros.com/docs#vue-ui-sunburst)
 - [VueUiTreemap](https://vue-data-ui.graphieros.com/docs#vue-ui-treemap)
 - [VueUiWaffle](https://vue-data-ui.graphieros.com/docs#vue-ui-waffle)
 - [VueUiWheel](https://vue-data-ui.graphieros.com/docs#vue-ui-wheel)
@@ -342,6 +343,7 @@ This legend toggle option is available for the following components:
 - VueUiSparkStackbar
 - VueUiStackbar
 - VueUiStackline
+- VueUiSunburst
 - VueUiTreemap
 - VueUiWaffle
 - VueUiWorld
@@ -405,6 +407,7 @@ The following charts bear these slots:
 - VueUiSparkStackbar
 - VueUiStackbar
 - VueUiStackline
+- VueUiSunburst
 - VueUiTreemap
 - VueUiWordCloud
 - VueUiWorld
@@ -623,6 +626,7 @@ From the dataset you pass into the props, this component will produce the most a
 | `VueUiStripPlot` | `VueUiStripPlotDataset[]` | `VueUiStripPlotConfig` | `@selectDatapoint`, `getData`, `generatePdf`, `generateCsv`, `generateImage`, `toggleTable`, `toggleLabels`, `toggleTooltip` , `getImage` | `#svg`, `#svg-underlayer`, `#legend`, `#tooltip`, `#tooltip-before`, `#tooltip-after`, `#watermark`, `#chart-background`, `#hint` | ✅ | ✅ |
 | `VueUiThermometer` | `VueUiThermometerDataset` | `VueUiThermometerConfig` | `generatePdf`, `generateImage` , `getImage` | `#svg`, `#svg-underlayer`, `#watermark`, `#chart-background` | ❌ | ✅ |
 | `VueUiTiremarks` | `VueUiTiremarksDataset` | `VueUiTiremarksConfig` | `generatePdf`, `generateImage` , `getImage` | `#svg`, `#svg-underlayer`, `#legend`, `#watermark`, `#chart-background` | ❌ | ✅ |
+| `VueUiSunburst` | `VueUiSunburstDatasetItem[]` | `VueUiSunburstConfig` | `@selectLegend`, `@selectDatapoint`, `hideSeries`, `showSeries`, `resetDrill`, `getData`, `generatePdf`, `generateCsv`, `generateImage`, `toggleTable`, `toggleTooltip` , `getImage`, `#hint` | `#svg`, `#svg-underlayer`, `#legend`, `#tooltip`, `#tooltip-before`, `#tooltip-after`, `#watermark`, `#breadcrumb-label`, `#breadcrumb-arrow`, `#center` | ✅ | ✅ |
 | `VueUiTreemap` | `VueUiTreemapDatasetItem[]` | `VueUiTreemapConfig` | `@selectLegend`, `@selectDatapoint`, `hideSeries`, `showSeries`, `getData`, `generatePdf`, `generateCsv`, `generateImage`, `toggleTable`, `toggleTooltip` , `getImage`, `#hint` | `#svg`, `#svg-underlayer`, `#rect`, `#legend`, `#tooltip`, `#tooltip-before`, `#tooltip-after`, `#watermark`, `#breadcrumb-label`, `#breadcrumb-arrow`, `#group-label` | ✅ | ✅ |
 | `VueUiWaffle` | `VueUiWaffleDatasetItem[]` | `VueUiWaffleConfig` | `@selectLegend`, `hideSeries`, `showSeries`, `getData`, `generatePdf`, `generateCsv`, `generateImage`, `toggleTable`, `toggleTooltip` , `getImage`, `#hint` | `#svg`, `#svg-underlayer`, `#legend`, `#tooltip`, `#tooltip-before`, `#tooltip-after`, `#watermark`, `#pattern` | ✅ | ✅ |
 | `VueUiWheel` | `VueUiWheelDataset` | `VueUiWheelConfig` | `generatePdf`, `generateImage` , `getImage` | `#svg`, `#svg-underlayer`, `#watermark`, `#chart-background` | ❌ | ✅ |
@@ -858,6 +862,7 @@ User options actions available per chart:
 | VueUiTableSparkline | optionAltCopy, optionPdf, optionImg, optionCsv, optionFullscreen |
 | VueUiThermometer | optionAltCopy, optionPdf, optionImg, optionFullscreen, optionAnnotator, optionSvg |
 | VueUiTiremarks | optionAltCopy, optionPdf, optionImg, optionFullscreen, optionAnnotator, optionSvg |
+| VueUiSunburst | optionAltCopy, optionTooltip, optionPdf, optionImg, optionCsv, optionTable, optionFullscreen, optionAnnotator, optionSvg |
 | VueUiTreemap | optionAltCopy, optionTooltip, optionPdf, optionImg, optionCsv, optionTable, optionFullscreen, optionAnnotator , optionSvg |
 | VueUiWaffle | optionAltCopy, optionTooltip, optionPdf, optionImg, optionCsv, optionTable, optionFullscreen, optionAnnotator , optionSvg |
 | VueUiWheel | optionAltCopy, optionPdf, optionImg, optionFullscreen, optionAnnotator, optionSvg |
@@ -936,6 +941,7 @@ It is possible to provide a custom palette in the config prop through config.cus
 - VueUiStripPlot
 - VueUiTableSparkline
 - VueUiThermometer
+- VueUiSunburst
 - VueUiTreemap
 - VueUiWaffle
 - VueUiWordCloud
@@ -1002,6 +1008,7 @@ However the following charts can be made fully responsive, making them better to
 | VueUiThermometer | ✅ |
 | VueUiTimer | ✅ |
 | VueUiTiremarks | ✅ |
+| VueUiSunburst | ✅ |
 | VueUiTreemap | ✅ |
 | VueUiWaffle | ✅ |
 | VueUiWheel | ✅ |
@@ -1075,6 +1082,7 @@ The following components do not support this slot, because it would not make sen
 - VueUiSparkbar
 - VueUiTableHeatmap
 - VueUiTableSparkline
+- VueUiSunburst
 - VueUiTreemap
 - VueUiWaffle
 - VueUiXyCanvas
@@ -1457,6 +1465,7 @@ function hideSeriesByName(name) {
 - VueUiSparkStackbar
 - VueUiStackbar
 - VueUiStackline
+- VueUiSunburst
 - VueUiTreemap
 - VueUiWaffle
 - VueUiXy
@@ -1529,6 +1538,7 @@ The #hint slot is available for the following components:
 - VueUiStackbar
 - VueUiStackline
 - VueUiStripPlot
+- VueUiSunburst
 - VueUiTreemap
 - VueUiWaffle
 - VueUiWordCloud

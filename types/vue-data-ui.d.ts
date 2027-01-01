@@ -376,6 +376,7 @@ declare module 'vue-data-ui' {
         | VueUiWaffleDatasetItem[]
         | VueUiWheelDataset
         | VueUiXyDatasetItem[]
+        | VueUiSunburstDatasetItem[]
         | VueUiTreemapDatasetItem[]
         | VueUiQuickChartDataset
         | number[]
@@ -443,6 +444,7 @@ declare module 'vue-data-ui' {
         | VueUiWheelConfig
         | VueUiXyConfig
         | VueUiKpiConfig
+        | VueUiSunburstConfig
         | VueUiTreemapConfig
         | VueUiQuickChartConfig
         | VueUiCursorConfig
@@ -521,6 +523,7 @@ declare module 'vue-data-ui' {
         selectGroup?: (...args: any[]) => void;
         selectRibbon?: (...args: any[]) => void;
         resetZoom?: () => void;
+        resetDrill?: () => void;
         zoomIn?: () => void;
         zoomOut?: () => void;
         switchDirection?: () => void;
@@ -553,6 +556,7 @@ declare module 'vue-data-ui' {
     export type VueUiGalaxyEvent = ChartEvent<VueUiGalaxyDatapoint>;
     export type VueUiWaffleEvent = ChartEvent<VueUiWaffleDatapoint>;
     export type VueUiScatterEvent = ChartEvent<VueUiScatterDatapoint>;
+    export type VueUiSunburstEvent = ChartEvent<VueUiSunburstDatapoint>;
     export type VueUiTreemapEvent = ChartEvent<VueUiTreemapDatapoint>;
     export type VueUiHeatmapEvent = ChartEvent<VueUiHeatmapDatapoint>;
     export type VueUiDumbbellEvent = ChartEvent<VueUiDumbbellDatapoint>;
@@ -1099,6 +1103,321 @@ declare module 'vue-data-ui' {
     export type VueUiEmitZoom = {
         index: number;
         isZoom: boolean;
+    };
+
+    export type VueUiSunburstDatasetItem = {
+        [key: string]: any;
+        name: string;
+        /** Defaults to the sum of the children. */
+        value?: number;
+        children?: VueUiSunburstDatasetItem[];
+        color?: string;
+    };
+
+    export type VueUiSunburstConfig = {
+        devHints?: DevHints;
+        skeletonConfig?: VueUiBuiltInSkeletonConfig<VueUiSunburstConfig> | null;
+        skeletonDataset?: VueUiBuiltInSkeletonDataset<
+            VueUiSunburstDatasetItem[]
+        > | null;
+        debug?: boolean; // v3
+        loading?: boolean; // v3
+        responsive?: boolean;
+        a11y?: A11YConfig;
+        transitions?: ChartTransitions;
+        events?: {
+            datapointEnter?: VueUiSunburstEvent; // v3
+            datapointLeave?: VueUiSunburstEvent; // v3
+            datapointClick?: VueUiSunburstEvent; // v3
+        };
+        theme?: Theme;
+        customPalette?: string[];
+        userOptions?: ChartUserOptions<
+            VueUiSunburstDatapoint[],
+            VueUiSunburstConfig
+        >;
+        style?: {
+            fontFamily?: string;
+            chart?: {
+                backgroundColor?: string;
+                color?: string;
+                height?: number;
+                width?: number;
+                padding?: ChartPadding;
+                layout?: {
+                    sorted?: boolean;
+                    maxDepth?: number;
+                    startAngle?: number;
+                    innerRadiusRatio?: number;
+                    arcs?: {
+                        stroke?: string;
+                        strokeWidth?: number;
+                        lightenRatio?: number;
+                        selected?: {
+                            stroke?: string;
+                            strokeWidth?: number;
+                            unselectedOpacity?: number;
+                        };
+                    };
+                    labels?: {
+                        show?: boolean;
+                        fontSize?: number;
+                        minFontSize?: number;
+                        bold?: boolean;
+                        showValue?: boolean;
+                        hideUnderProportion?: number;
+                        prefix?: string;
+                        suffix?: string;
+                        rounding?: number;
+                        formatter?: Formatter;
+                    };
+                    center?: {
+                        show?: boolean;
+                        totalLabel?: string;
+                        name?: VueUiSunburstCenterTextConfig;
+                        value?: VueUiSunburstCenterTextConfig;
+                    };
+                };
+                legend?: ChartBaseLegend & {
+                    backgroundColor?: string;
+                    roundingValue?: number;
+                    roundingPercentage?: number;
+                    showValue?: boolean;
+                    showPercentage?: boolean;
+                    position?: 'bottom' | 'top';
+                };
+                title?: ChartTitle;
+                tooltip?: ChartTooltip & {
+                    showPercentage?: boolean;
+                    roundingValue?: number;
+                    roundingPercentage?: number;
+                    customFormat?:
+                        | null
+                        | ((
+                              params: VueUiTooltipParams<
+                                  VueUiSunburstDatapoint,
+                                  VueUiSunburstNode[],
+                                  VueUiSunburstConfig
+                              >,
+                          ) => string);
+                };
+            };
+        };
+        table?: {
+            show?: boolean;
+            useDialog?: boolean;
+            responsiveBreakpoint?: number;
+            columnNames?: {
+                series?: string;
+                value?: string;
+                percentage?: string;
+            };
+            th?: ChartTableCell;
+            td?: ChartTableCell & {
+                roundingValue?: number;
+                roundingPercentage?: number;
+            };
+        };
+    };
+
+    export type VueUiSunburstCenterTextConfig = {
+        show?: boolean;
+        color?: string;
+        fontSize?: number;
+        bold?: boolean;
+    };
+
+    export type VueUiSunburstNode = {
+        [key: string]: any;
+        id: string;
+        parentId: string | null;
+        rootId: string;
+        depth: number;
+        name: string;
+        value: number;
+        color: string;
+        children: VueUiSunburstNode[];
+    };
+
+    export type VueUiSunburstDatapoint = VueUiSunburstNode & {
+        /** Position of the ring in the current view, from the center. */
+        ring: number;
+        /** Start and end angles in radians, clockwise from 12 o'clock. */
+        a0: number;
+        a1: number;
+        /** Inner and outer radii. */
+        r0: number;
+        r1: number;
+        path: string;
+        /** Share of the parent. */
+        proportion: number;
+        /** Share of the full circle. */
+        totalProportion: number;
+        hasChildren: boolean;
+    };
+
+    export type VueUiSunburstExpose = {
+        getData(): VueUiSunburstDatapoint[];
+        getImage(options?: { scale?: number }): GetImagePromise;
+        generateCsv(callback?: ((csv: string) => void) | null): void;
+        generateImage(): void;
+        generateSvg(): void;
+        generatePdf(): void;
+        toggleTable(): void;
+        toggleTooltip(): void;
+        toggleAnnotator(): void;
+        toggleFullscreen(): void;
+        showSeries(name: string): void;
+        hideSeries(name: string): void;
+        resetDrill(): void;
+        copyAlt(): Promise<void>;
+    };
+
+    export type VueUiSunburstBreadcrumbLabelSlotProps = {
+        crumb: {
+            id: string | null;
+            label: string;
+            node?: VueUiSunburstNode;
+        };
+        isFocus: boolean;
+        isRoot: boolean;
+    };
+
+    export type VueUiSunburstSvg = {
+        left: number;
+        top: number;
+        right: number;
+        bottom: number;
+        width: number;
+        height: number;
+        vbWidth: number;
+        vbHeight: number;
+        cx: number;
+        cy: number;
+        innerRadius: number;
+        outerRadius: number;
+    };
+
+    export type VueUiSunburstSvgSlotProps = {
+        svg: VueUiSunburstSvg;
+        isDrilled: boolean;
+        datapoint: VueUiSunburstDatapoint | null;
+        config: VueUiSunburstConfig;
+        isPrintingImg: boolean;
+        isPrintingSvg: boolean;
+    };
+
+    export type VueUiSunburstCenterSlotProps = {
+        svg: VueUiSunburstSvg;
+        /** The drilled node, null when the whole dataset is displayed. */
+        datapoint: VueUiSunburstNode | null;
+        name: string;
+        value: number;
+        displayValue: string;
+        isDrilled: boolean;
+        drillUp: () => void;
+        resetDrill: () => void;
+    };
+
+    export type VueUiSunburstLegendItem = VueUiSunburstNode & {
+        display: string;
+        isSegregated: boolean;
+        opacity: number;
+        proportion: number;
+        segregate: () => void;
+        shape: Shape;
+    };
+
+    export type VueUiSunburstLegendSlotProps = {
+        legend: VueUiSunburstLegendItem[];
+    };
+
+    export type VueUiSunburstTooltipSlotProps = {
+        config: VueUiSunburstConfig;
+        datapoint: VueUiSunburstDatapoint;
+        series: VueUiSunburstNode[];
+        seriesIndex: number;
+    };
+
+    export type VueUiSunburstProps = {
+        config?: VueUiSunburstConfig;
+        dataset: VueUiSunburstDatasetItem[];
+    };
+
+    export type VueUiSunburstEmitSelectLegend = VueUiSunburstNode[];
+
+    /** An arc when drilling down, a node or undefined (whole dataset) when going back up. */
+    export type VueUiSunburstEmitSelectDatapoint =
+        | VueUiSunburstDatapoint
+        | VueUiSunburstNode
+        | undefined;
+
+    export type VueUiSunburstEmitCopyAlt = {
+        config: VueUiSunburstConfig;
+        dataset: VueUiSunburstDatapoint[];
+    };
+
+    export type VueUiSunburstEmits = {
+        selectLegend: (payload: VueUiSunburstEmitSelectLegend) => void;
+        selectDatapoint: (payload: VueUiSunburstEmitSelectDatapoint) => void;
+        copyAlt: (payload: VueUiSunburstEmitCopyAlt) => void;
+    };
+
+    const VueUiSunburstBase: DefineComponent<
+        VueUiSunburstProps,
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        VueUiSunburstEmits
+    >;
+
+    export const VueUiSunburst: typeof VueUiSunburstBase & {
+        new (): VueUiSunburstExpose & {
+            $slots: CommonAnnotatorSlots & {
+                ['custom-menu-before']?: () => VNodeChild;
+                ['custom-menu-after']?: () => VNodeChild;
+                menuIcon?: (props: VueUiMenuIconSlotProps) => VNodeChild;
+                optionTooltip?: () => VNodeChild;
+                optionPdf?: () => VNodeChild;
+                optionCsv?: () => VNodeChild;
+                optionImg?: () => VNodeChild;
+                optionSvg?: () => VNodeChild;
+                optionTable?: () => VNodeChild;
+                optionFullscreen?: (
+                    props: VueUiOptionFullscreenSlotProps,
+                ) => VNodeChild;
+                optionAltCopy?: () => VNodeChild;
+                optionAnnotator?: (
+                    props: VueUiOptionAnnotatorSlotProps,
+                ) => VNodeChild;
+                ['breadcrumb-label']?: (
+                    props: VueUiSunburstBreadcrumbLabelSlotProps,
+                ) => VNodeChild;
+                ['breadcrumb-arrow']?: () => VNodeChild;
+                center?: (props: VueUiSunburstCenterSlotProps) => VNodeChild;
+                svg?: (props: VueUiSunburstSvgSlotProps) => VNodeChild;
+                'svg-underlayer'?: (
+                    props: VueUiSunburstSvgSlotProps,
+                ) => VNodeChild;
+                hint?: (
+                    props: VueUiKeyboardNavigationHintSlotProps,
+                ) => VNodeChild;
+                watermark?: (props: VueUiWatermarkSlotProps) => VNodeChild;
+                source?: () => VNodeChild;
+                skeleton?: () => VNodeChild;
+                legend?: (props: VueUiSunburstLegendSlotProps) => VNodeChild;
+                ['tooltip-before']?: (
+                    props: VueUiSunburstTooltipSlotProps,
+                ) => VNodeChild;
+                tooltip?: (props: VueUiSunburstTooltipSlotProps) => VNodeChild;
+                ['tooltip-after']?: (
+                    props: VueUiSunburstTooltipSlotProps,
+                ) => VNodeChild;
+            };
+        };
     };
 
     export type VueUiTreemapDatasetItem = {
@@ -2764,6 +3083,7 @@ declare module 'vue-data-ui' {
         | 'chartStackbar'
         | 'chartStackline'
         | 'chartStripPlot'
+        | 'chartSunburst'
         | 'chartTable'
         | 'chartTableSparkline'
         | 'chartThermometer'
@@ -18614,6 +18934,7 @@ declare module 'vue-data-ui' {
         | VueUiNestedDonutsConfig
         | VueUiGalaxyConfig
         | VueUiKpiConfig
+        | VueUiSunburstConfig
         | VueUiTreemapConfig
         | VueUiTableHeatmapConfig
         | VueUiAccordionConfig
@@ -18686,6 +19007,7 @@ declare module 'vue-data-ui' {
         | 'vue_ui_graph'
         | 'vue_ui_galaxy'
         | 'vue_ui_kpi'
+        | 'vue_ui_sunburst'
         | 'vue_ui_treemap'
         | 'vue_ui_table_heatmap'
         | 'vue_ui_accordion'

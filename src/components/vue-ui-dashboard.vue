@@ -161,6 +161,9 @@ const builtInComponents = {
     VueUiTiremarks: defineAsyncComponent(
         () => import('../components/vue-ui-tiremarks.vue'),
     ),
+    VueUiSunburst: defineAsyncComponent(
+        () => import('../components/vue-ui-sunburst.vue'),
+    ),
     VueUiTreemap: defineAsyncComponent(
         () => import('../components/vue-ui-treemap.vue'),
     ),

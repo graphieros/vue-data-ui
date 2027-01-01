@@ -46,7 +46,9 @@ import {
     XMLNS,
     treeShake,
     emitCopyAlt,
+    easeInOutCubic,
 } from '../lib';
+import { prefersReducedMotion } from '../useFrameAnimation';
 import { COMMON_RULES, useHints } from '../useHints';
 import { useConfig } from '../useConfig';
 import { useLoading } from '../useLoading';
@@ -485,42 +487,41 @@ function zoomOnSide({ targetX, targetY, targetW, targetH, side }) {
     cancelZoomAnimation();
     const sequence = zoomAnimationSequence;
     const start = { ...mutableSvg.value };
-    const configured = Number(FINAL_CONFIG.value.zoomAnimationFrames);
-    const steps = Number.isFinite(configured)
-        ? Math.max(1, Math.trunc(configured))
-        : 1;
-    let frame = 0;
+    const target = {
+        startX: targetX,
+        startY: targetY,
+        width: targetW,
+        height: targetH,
+    };
+    // Frames are counted at 60 per second, to last as long on all screens
+    const frames = Number(FINAL_CONFIG.value.zoomAnimationFrames);
+    const duration =
+        frames > 1 && Number.isFinite(frames) && !prefersReducedMotion()
+            ? (frames * 1000) / 60
+            : 0;
+    if (!duration) {
+        Object.assign(mutableSvg.value, target);
+        return;
+    }
+    const startTime = performance.now();
     isAnimating.value = true;
-    function animate() {
+    function animate(now) {
         if (chartDisposed || sequence !== zoomAnimationSequence) return;
-        frame += 1;
-        const progress = frame / steps;
-        Object.assign(mutableSvg.value, {
-            startX:
-                frame === steps
-                    ? targetX
-                    : start.startX + (targetX - start.startX) * progress,
-            startY:
-                frame === steps
-                    ? targetY
-                    : start.startY + (targetY - start.startY) * progress,
-            width:
-                frame === steps
-                    ? targetW
-                    : start.width + (targetW - start.width) * progress,
-            height:
-                frame === steps
-                    ? targetH
-                    : start.height + (targetH - start.height) * progress,
-        });
-        if (frame < steps)
-            currentAnimationFrame.value = requestAnimationFrame(animate);
-        else {
+        const progress = Math.max(0, (now - startTime) / duration);
+        if (progress >= 1) {
+            Object.assign(mutableSvg.value, target);
             currentAnimationFrame.value = null;
             isAnimating.value = false;
+            return;
         }
+        const eased = easeInOutCubic(progress);
+        for (const key in target) {
+            mutableSvg.value[key] =
+                start[key] + (target[key] - start[key]) * eased;
+        }
+        currentAnimationFrame.value = requestAnimationFrame(animate);
     }
-    animate();
+    currentAnimationFrame.value = requestAnimationFrame(animate);
 }
 function selectQuadrantSide(id) {
     if (!zoomEnabled.value || isAnimating.value) return;

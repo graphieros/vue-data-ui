@@ -2670,4 +2670,120 @@ export const components = [
         },
         wrapperClass: '.vue-ui-circle-pack',
     },
+    {
+        name: 'VueUiSunburst',
+        dataset: [
+            {
+                name: 'S1',
+                value: 100,
+                children: [
+                    {
+                        name: 'S1 - C1',
+                        value: 50,
+                    },
+                    {
+                        name: 'S1 -C2',
+                        value: 25,
+                    },
+                    {
+                        name: 'S1 - C3',
+                        value: 12.5,
+                        children: [
+                            {
+                                name: 'S1 - C3 - CC1',
+                                value: 6,
+                            },
+                            {
+                                name: 'S1 - C3 - CC2',
+                                value: 6.5,
+                            },
+                        ],
+                    },
+                ],
+            },
+            {
+                name: 'S2',
+                value: 200,
+                children: [
+                    {
+                        name: 'S2 - C1',
+                        value: 100,
+                    },
+                    {
+                        name: 'S2 - C2',
+                        value: 50,
+                    },
+                    {
+                        name: 'S2 - C3',
+                        value: 25,
+                    },
+                ],
+            },
+            {
+                name: 'S3',
+                value: 100,
+                children: [
+                    {
+                        name: 'S3 - C1',
+                        value: 50,
+                    },
+                    {
+                        name: 'S3 - C2',
+                        value: 25,
+                    },
+                    {
+                        name: 'S3 - C3',
+                        value: 12.5,
+                    },
+                ],
+            },
+            {
+                name: 'S4',
+                value: 20,
+                children: [
+                    {
+                        name: 'S3 - C1',
+                        value: 10,
+                    },
+                    {
+                        name: 'S3 - C2',
+                        value: 5,
+                    },
+                    {
+                        name: 'S3 - C3',
+                        value: 2.5,
+                    },
+                ],
+            },
+            {
+                name: 'S5',
+                value: 10,
+                children: [
+                    {
+                        name: 'S3 - C1',
+                        value: 5,
+                    },
+                    {
+                        name: 'S3 - C2',
+                        value: 2.5,
+                    },
+                    {
+                        name: 'S3 - C3',
+                        value: 1.125,
+                    },
+                ],
+            },
+        ],
+        config: {
+            style: {
+                chart: {
+                    title: {
+                        text: 'Title',
+                        subtitle: { text: 'Subtitle' },
+                    },
+                },
+            },
+        },
+        wrapperClass: '.vue-ui-sunburst',
+    },
 ];

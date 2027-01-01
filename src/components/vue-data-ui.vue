@@ -91,6 +91,7 @@ const components = {
     VueUiTiremarks: defineAsyncComponent(
         () => import('./vue-ui-tiremarks.vue'),
     ),
+    VueUiSunburst: defineAsyncComponent(() => import('./vue-ui-sunburst.vue')),
     VueUiTreemap: defineAsyncComponent(() => import('./vue-ui-treemap.vue')),
     VueUiVerticalBar: defineAsyncComponent(
         () => import('./vue-ui-horizontal-bar.vue'),
@@ -186,6 +187,7 @@ const EXPOSED_METHODS = [
     'pauseAnimation',
     'recalculateHeight',
     'reset',
+    'resetDrill',
     'resetView',
     'resetZoom',
     'restart',

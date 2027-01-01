@@ -48,6 +48,8 @@ import { usePrinter } from '../usePrinter';
 
 import { useResponsive } from '../useResponsive';
 import { useTransitions } from '../useTransitions.js';
+import { useToggleFade } from '../useToggleFade';
+import { afterSettling } from '../useFrameAnimation';
 import { useChartExport } from '../useChartExport.js';
 import { useUserOptionState } from '../useUserOptionState';
 import { useChartAccessibility } from '../useChartAccessibility.js';
@@ -1217,13 +1219,27 @@ watch(mutableDataset, (series) => {
     });
 });
 
+const { settle } = useToggleFade({
+    svgRef,
+    hiddenIds: segregated,
+    isEnabled: () => transitionEnabled.value && !loading.value,
+});
+
+// Never export a running transition
+const settledExports = {
+    pdf: afterSettling(settle, generatePdf),
+    callback: afterSettling(settle, () => {}),
+    image: afterSettling(settle, onGenerateImage),
+    svg: afterSettling(settle, generateSvg),
+};
+
 defineExpose({
     getData,
-    getImage,
-    generatePdf,
+    getImage: afterSettling(settle, getImage),
+    generatePdf: settledExports.pdf,
     generateCsv,
-    generateImage,
-    generateSvg,
+    generateImage: afterSettling(settle, generateImage),
+    generateSvg: settledExports.svg,
     hideSeries,
     showSeries,
     toggleTable,
@@ -1335,10 +1351,11 @@ defineExpose({
             :tableDialog="FINAL_CONFIG.table.useDialog"
             :isCursorPointer="isCursorPointer"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
             @generateCsv="generateCsv"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTable="toggleTable"
             @toggleTooltip="toggleTooltip"
             @toggleAnnotator="toggleAnnotator"
@@ -1414,6 +1431,8 @@ defineExpose({
                 <!-- GUTTERS -->
                 <circle
                     v-for="(onion, i) in mutableDataset"
+                    :key="`gutter_${onion.id}`"
+                    :data-vdui-item="onion.id"
                     data-cy="onion-gutter"
                     v-bind="circleAttrs(onion, 'gutter')"
                     :stroke="cfgLayout.gutter.color"
@@ -1432,6 +1451,8 @@ defineExpose({
                 <circle
                     data-cy="onion-track"
                     v-for="(onion, i) in mutableDataset"
+                    :key="`track_${onion.id}`"
+                    :data-vdui-item="onion.id"
                     v-bind="circleAttrs(onion, 'track')"
                     :stroke="`${onion.color}`"
                     :stroke-width="onionSkin.track"
@@ -1465,6 +1486,8 @@ defineExpose({
                     <circle
                         data-cy="onion-gradient"
                         v-for="(onion, i) in mutableDataset"
+                        :key="`gradient_${onion.id}`"
+                        :data-vdui-item="onion.id"
                         v-bind="circleAttrs(onion, 'gradient')"
                         :stroke="`white`"
                         :stroke-width="onionSkin.track / 3"
@@ -1475,6 +1498,7 @@ defineExpose({
                 <!-- TOOLTIP TRAPS -->
                 <circle
                     v-for="(onion, i) in mutableDataset"
+                    :key="`trap_${onion.id}`"
                     data-cy="tooltip-trap"
                     :data-cy="`onion-track-${i}`"
                     v-bind="circleAttrs(onion, 'gutter')"
@@ -1498,6 +1522,7 @@ defineExpose({
                     <g
                         v-for="(onion, i) in mutableDataset"
                         :key="`dl_${onion.id}`"
+                        :data-vdui-item="onion.id"
                         @mouseenter="
                             useTooltip({
                                 datapoint: onion,

@@ -156,6 +156,9 @@ const TsVueUiTimer = defineAsyncComponent(
 const TsVueUiTiremarks = defineAsyncComponent(
     () => import('./components/charts/ts-vue-ui-tiremarks.vue'),
 );
+const TsVueUiSunburst = defineAsyncComponent(
+    () => import('./components/charts/ts-vue-ui-sunburst.vue'),
+);
 const TsVueUiTreemap = defineAsyncComponent(
     () => import('./components/charts/ts-vue-ui-treemap.vue'),
 );
@@ -239,6 +242,7 @@ const components = shallowRef([
     { name: 'VueUiThermometer' },
     { name: 'VueUiTimer' },
     { name: 'VueUiTiremarks' },
+    { name: 'VueUiSunburst' },
     { name: 'VueUiTreemap' },
     { name: 'VueUiWaffle' },
     { name: 'VueUiWheel' },
@@ -345,6 +349,7 @@ const selectedComponent = shallowRef(components.value[0]);
         />
         <TsVueUiTimer v-if="selectedComponent?.name === 'VueUiTimer'" />
         <TsVueUiTiremarks v-if="selectedComponent?.name === 'VueUiTiremarks'" />
+        <TsVueUiSunburst v-if="selectedComponent?.name === 'VueUiSunburst'" />
         <TsVueUiTreemap v-if="selectedComponent?.name === 'VueUiTreemap'" />
         <TsVueUiWaffle v-if="selectedComponent?.name === 'VueUiWaffle'" />
         <TsVueUiWheel v-if="selectedComponent?.name === 'VueUiWheel'" />

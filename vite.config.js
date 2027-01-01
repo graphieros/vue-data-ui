@@ -196,6 +196,10 @@ const entries = {
         __dirname,
         'src/entries/vue-ui-tiremarks.js',
     ),
+    'components/vue-ui-sunburst': resolve(
+        __dirname,
+        'src/entries/vue-ui-sunburst.js',
+    ),
     'components/vue-ui-treemap': resolve(
         __dirname,
         'src/entries/vue-ui-treemap.js',
