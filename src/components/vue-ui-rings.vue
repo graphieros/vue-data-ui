@@ -50,6 +50,8 @@ import { usePrinter } from '../usePrinter';
 import { useResponsive } from '../useResponsive';
 import { useChartExport } from '../useChartExport';
 import { useTransitions } from '../useTransitions.js';
+import { useToggleFade } from '../useToggleFade';
+import { afterSettling } from '../useFrameAnimation';
 import { useChartAccessibility } from '../useChartAccessibility';
 import Shape from '../atoms/Shape.vue';
 import Title from '../atoms/Title.vue'; // Must be ready in responsive mode
@@ -1220,13 +1222,32 @@ const a11yTable = computed(() => {
     return { headers, rows };
 });
 
+const { settle } = useToggleFade({
+    svgRef,
+    hiddenIds: segregated,
+    // Each frame repaints the shadows of all the rings: too slow with many of them
+    isEnabled: () =>
+        transitionEnabled.value &&
+        !loading.value &&
+        datasetCopy.value.length <= 12,
+    duration: 120,
+});
+
+// Never export a running transition
+const settledExports = {
+    pdf: afterSettling(settle, generatePdf),
+    callback: afterSettling(settle, () => {}),
+    image: afterSettling(settle, onGenerateImage),
+    svg: afterSettling(settle, generateSvg),
+};
+
 defineExpose({
     getData,
-    getImage,
-    generatePdf,
+    getImage: afterSettling(settle, getImage),
+    generatePdf: settledExports.pdf,
     generateCsv,
-    generateImage,
-    generateSvg,
+    generateImage: afterSettling(settle, generateImage),
+    generateSvg: settledExports.svg,
     hideSeries,
     showSeries,
     toggleTable,
@@ -1342,10 +1363,11 @@ defineExpose({
             :tableDialog="FINAL_CONFIG.table.useDialog"
             :isCursorPointer="isCursorPointer"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
             @generateCsv="generateCsv"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTable="toggleTable"
             @toggleTooltip="toggleTooltip"
             @toggleAnnotator="toggleAnnotator"
@@ -1427,9 +1449,9 @@ defineExpose({
                         r="50%"
                         fx="50%"
                         fy="50%"
-                        v-for="(d, i) in convertedDataset"
-                        :id="`gradient_${uid}_${i}`"
-                        :key="`gradient_${uid}_${i}`"
+                        v-for="d in datasetCopy"
+                        :id="`gradient_${uid}_${d.absoluteIndex}`"
+                        :key="`gradient_${uid}_${d.absoluteIndex}`"
                         :stops="[
                             [
                                 '0%',
@@ -1461,6 +1483,7 @@ defineExpose({
                     v-for="(ring, i) in convertedDataset"
                     :key="`r_${ring.uid}`"
                     data-cy="ring-group"
+                    :data-vdui-item="ring.uid"
                     @animationend.self="finishEntryAnimation(ring.uid)"
                     :class="{
                         'vue-rings-item-onload':
@@ -1509,7 +1532,7 @@ defineExpose({
                         :r="ringGeometry[i].radius"
                         :fill="
                             cfgRings.gradient.show
-                                ? `url(#gradient_${uid}_${i})`
+                                ? `url(#gradient_${uid}_${ring.absoluteIndex})`
                                 : ring.color
                         "
                     />
