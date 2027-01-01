@@ -33,7 +33,7 @@ export function useSmallArcLayoutsClassic(dependencies) {
         findArcMidpoint,
         calcMarkerOffsetX,
         calcMarkerOffsetY,
-        animatingIndex,
+        animatingIndexes,
         segregated,
         isSmallArc,
     } = dependencies;
@@ -414,12 +414,12 @@ export function useSmallArcLayoutsClassic(dependencies) {
             const seriesIndex = arc.seriesIndex ?? 0;
 
             // Exclude arcs that are being animated, to avoid layout jitter during transitions
-            if (animatingIndex.value === seriesIndex) return false;
+            if (animatingIndexes.value.has(seriesIndex)) return false;
 
             // Exclude arcs that are “segregated” (hidden / separated) by legend interaction
             if (segregated.value.includes(seriesIndex)) return false;
 
-            return isSmallArc(arc, seriesIndex);
+            return isSmallArc(arc);
         }
 
         function getQuadrantKey(candidate) {

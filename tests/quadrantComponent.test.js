@@ -58,7 +58,8 @@ const finishFrames = () => {
     for (let i = 0; frames.size && i < 200; i++) {
         const callbacks = [...frames.values()];
         frames.clear();
-        callbacks.forEach((callback) => callback());
+        const now = performance.now() + (i + 1) * 16;
+        callbacks.forEach((callback) => callback(now));
     }
     expect(frames.size).toBe(0);
 };

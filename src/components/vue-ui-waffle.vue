@@ -45,9 +45,11 @@ import {
     treeShake,
     XMLNS,
     emitCopyAlt,
+    easeOutCubic,
 } from '../lib';
 import { COMMON_RULES, useHints } from '../useHints';
 import { useConfig } from '../useConfig';
+import { afterSettling } from '../useFrameAnimation';
 import { useLoading } from '../useLoading';
 import { usePrinter } from '../usePrinter';
 
@@ -660,6 +662,7 @@ function getCellSlotProps(position, index) {
 const segregated = ref([]);
 const isAnimating = ref(false);
 
+const TOGGLE_DURATION = 500;
 const animations = new Map();
 function cancelAnimationBySeriesId(seriesId) {
     const animation = animations.get(seriesId);
@@ -745,32 +748,33 @@ function segregate(seriesId, allowHideAll = false) {
         finish();
         return;
     }
-    const animation = { show, frame: null, value: from };
+    const animation = { show, frame: null, finish };
     animations.set(seriesId, animation);
     isAnimating.value = true;
-    function step() {
+    const to = show ? target : 0;
+    const start = performance.now();
+    function step(now) {
         if (disposed || animations.get(seriesId) !== animation) return;
-        if (show)
-            animation.value = Math.min(
-                target,
-                animation.value + target * 0.025,
-            );
-        else animation.value /= 1.15;
-        if (
-            (show && animation.value >= target) ||
-            (!show && animation.value <= Math.abs(from) / 100)
-        ) {
+        const progress = Math.max(0, (now - start) / TOGGLE_DURATION);
+        if (progress >= 1) {
             finish();
             return;
         }
         animationValues.value = {
             ...animationValues.value,
-            [seriesId]: animation.value,
+            [seriesId]: from + (to - from) * easeOutCubic(progress),
         };
         animation.frame = requestAnimationFrame(step);
     }
     animationValues.value = { ...animationValues.value, [seriesId]: from };
-    step();
+    animation.frame = requestAnimationFrame(step);
+}
+
+function finishToggles() {
+    for (const { frame, finish } of [...animations.values()]) {
+        cancelAnimationFrame(frame);
+        finish();
+    }
 }
 
 function validSeriesToToggle(name) {
@@ -1687,13 +1691,21 @@ watch(rects, () => {
     useTooltip(index, tooltipTriggerMode.value, false);
 });
 
+// Never export a running legend animation
+const settledExports = {
+    pdf: afterSettling(finishToggles, generatePdf),
+    callback: afterSettling(finishToggles, () => {}),
+    image: afterSettling(finishToggles, onGenerateImage),
+    svg: afterSettling(finishToggles, generateSvg),
+};
+
 defineExpose({
     getData,
-    getImage,
-    generatePdf,
+    getImage: afterSettling(finishToggles, getImage),
+    generatePdf: settledExports.pdf,
     generateCsv,
-    generateImage,
-    generateSvg,
+    generateImage: afterSettling(finishToggles, generateImage),
+    generateSvg: settledExports.svg,
     hideSeries,
     showSeries,
     toggleTable,
@@ -1807,10 +1819,11 @@ defineExpose({
             :tableDialog="FINAL_CONFIG.table.useDialog"
             :isCursorPointer="isCursorPointer"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
             @generateCsv="generateCsv"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTable="toggleTable"
             @toggleTooltip="toggleTooltip"
             @toggleAnnotator="toggleAnnotator"

@@ -65,6 +65,7 @@ import { usePrinter } from '../usePrinter';
 import { useLoading } from '../useLoading';
 import { useResponsive } from '../useResponsive';
 import { useNestedProp } from '../useNestedProp';
+import { afterSettling, prefersReducedMotion } from '../useFrameAnimation';
 import { useThemeCheck } from '../useThemeCheck';
 import { useChartExport } from '../useChartExport';
 import { useUserOptionState } from '../useUserOptionState';
@@ -230,7 +231,7 @@ onBeforeUnmount(() => {
     ro?.disconnect();
     cancelAnimationFrame(reflowFrame);
     cancelAnimationFrame(startAnimationFrameIdentifier);
-    legendAnimationVersion += 1;
+    cancelToggles();
 
     if (resizeObserver.value) {
         if (observedEl.value) {
@@ -699,29 +700,29 @@ watch(
 );
 
 const segregated = ref([]);
-const animatingIndex = ref(null);
-const isAnimating = computed(() => animatingIndex.value !== null);
-let legendAnimationVersion = 0;
-let pendingLegendToggle = null;
+// Series being shown or hidden: index => { show, from, to, start, isSilent }
+const toggleAnimations = new Map();
+const animatingIndexes = shallowRef(new Set());
+const isAnimating = computed(() => animatingIndexes.value.size > 0);
+let toggleFrame = null;
 const mutableSet = shallowRef(immutableSet.value);
 
 watch(
     () => immutableSet.value,
     (val, previous) => {
-        const wasAnimating = pendingLegendToggle !== null;
+        const wasAnimating = [...toggleAnimations.values()].some(
+            (animation) => !animation.isSilent,
+        );
         const hiddenSources = new Set(
             segregated.value.map((index) => previous[index]?.sourceIndex),
         );
-        // Settle an in-flight legend toggle before moving its positional index.
-        if (pendingLegendToggle) {
-            if (pendingLegendToggle.hidden)
-                hiddenSources.add(pendingLegendToggle.sourceIndex);
-            else hiddenSources.delete(pendingLegendToggle.sourceIndex);
+        // Settle in-flight legend toggles before moving their positional index.
+        for (const [index, { show }] of toggleAnimations) {
+            const sourceIndex = previous[index]?.sourceIndex;
+            if (show) hiddenSources.delete(sourceIndex);
+            else hiddenSources.add(sourceIndex);
         }
-        legendAnimationVersion += 1;
-        pendingLegendToggle = null;
-
-        animatingIndex.value = null;
+        cancelToggles();
         segregated.value = val.flatMap((serie, index) =>
             hiddenSources.has(serie.sourceIndex) ? [index] : [],
         );
@@ -748,10 +749,10 @@ function getData() {
     });
 }
 
-function emitSelectLegend() {
+function emitSelectLegend(series = donutSet.value) {
     emit(
         'selectLegend',
-        donutSet.value.map((ds) => ({
+        series.map((ds) => ({
             name: ds.name,
             color: ds.color,
             value: ds.value,
@@ -759,93 +760,143 @@ function emitSelectLegend() {
     );
 }
 
-function animateValue({
-    from,
-    to,
-    duration,
-    onUpdate,
-    onDone,
-    easing = easeOutCubic,
-}) {
-    const start = performance.now();
-    const version = legendAnimationVersion;
-    function step(now) {
-        if (version !== legendAnimationVersion) return;
-        const t = Math.min((now - start) / duration, 1);
-        const eased = easing(t);
-        const current = from + (to - from) * eased;
-        onUpdate(current, t);
-        if (t < 1) {
-            requestAnimationFrame(step);
+function syncAnimatingIndexes() {
+    animatingIndexes.value = new Set(toggleAnimations.keys());
+}
+
+function cancelToggles() {
+    if (toggleFrame !== null) cancelAnimationFrame(toggleFrame);
+    toggleFrame = null;
+    toggleAnimations.clear();
+    syncAnimatingIndexes();
+}
+
+function canAnimateToggles() {
+    const { show, durationMs } = FINAL_CONFIG.value.serieToggleAnimation;
+    return (
+        show &&
+        durationMs > 0 &&
+        FINAL_CONFIG.value.type === 'classic' &&
+        !prefersReducedMotion()
+    );
+}
+
+// A series being hidden is hidden, even if it is still on screen.
+function isSerieHidden(index) {
+    const animation = toggleAnimations.get(index);
+    return animation ? !animation.show : segregated.value.includes(index);
+}
+
+function updateValues(values) {
+    mutableSet.value = mutableSet.value.map((ds, i) =>
+        values.has(i) ? { ...ds, value: values.get(i) } : ds,
+    );
+}
+
+function drawToggles(now) {
+    const { durationMs } = FINAL_CONFIG.value.serieToggleAnimation;
+    const values = new Map();
+    const completed = [];
+    for (const [index, animation] of toggleAnimations) {
+        const { from, to, start } = animation;
+        const progress = Math.max(0, (now - start) / durationMs);
+        if (progress < 1) {
+            values.set(index, from + (to - from) * easeOutCubic(progress));
         } else {
-            onUpdate(to, 1);
-            if (onDone) onDone();
+            values.set(index, to);
+            completed.push([index, animation]);
         }
     }
-    requestAnimationFrame(step);
+    updateValues(values);
+    for (const [index, { show, isSilent }] of completed) {
+        toggleAnimations.delete(index);
+        if (!show) segregated.value.push(index);
+        if (!isSilent) emitSelectLegend();
+    }
+    if (completed.length) syncAnimatingIndexes();
+    resizeAndReflow();
+}
+
+function startToggles(indexes, { show, isSilent = false }) {
+    const start = performance.now();
+    indexes.forEach((index) => {
+        toggleAnimations.set(index, {
+            show,
+            isSilent,
+            start,
+            from: mutableSet.value[index].value,
+            to: show ? immutableSet.value[index].value : 0,
+        });
+    });
+    syncAnimatingIndexes();
+
+    function step(now) {
+        toggleFrame = null;
+        if (!toggleAnimations.size) return;
+        drawToggles(now);
+        if (toggleAnimations.size) toggleFrame = requestAnimationFrame(step);
+    }
+    if (toggleFrame === null) toggleFrame = requestAnimationFrame(step);
+}
+
+function finishToggles() {
+    if (!toggleAnimations.size) return;
+    if (toggleFrame !== null) cancelAnimationFrame(toggleFrame);
+    toggleFrame = null;
+    drawToggles(Infinity);
 }
 
 function toggleLegend() {
-    if (segregated.value.length) {
-        segregated.value = [];
-    } else {
-        legendSet.value.forEach((_, i) => {
-            segregated.value.push(i);
-        });
+    const hidden = immutableSet.value.flatMap((_, i) =>
+        isSerieHidden(i) ? [i] : [],
+    );
+    if (!hidden.length) {
+        cancelToggles();
+        segregated.value = immutableSet.value.map((_, i) => i);
+        // Series shown again grow from there
+        mutableSet.value = immutableSet.value.map((ds) => ({
+            ...ds,
+            value: 0,
+        }));
+        emitSelectLegend();
+        return;
     }
-    emitSelectLegend();
+    // Shares do not change when all the series grow at once
+    if (canAnimateToggles() && hidden.length < immutableSet.value.length) {
+        segregated.value = [];
+        startToggles(hidden, { show: true, isSilent: true });
+    } else {
+        cancelToggles();
+        segregated.value = [];
+        mutableSet.value = immutableSet.value;
+        resizeAndReflow();
+    }
+    emitSelectLegend(immutableSet.value);
 }
 
 function segregate(index) {
-    const target = immutableSet.value[index];
-    const source = mutableSet.value[index];
-    const restoring = segregated.value.includes(index);
-    if (!restoring && segregated.value.length >= immutableSet.value.length - 1)
-        return;
+    const show = isSerieHidden(index);
+    const visibleCount = immutableSet.value.filter(
+        (_, i) => !isSerieHidden(i),
+    ).length;
+    if (!show && visibleCount <= 1) return;
 
-    if (restoring) {
+    if (show) {
         segregated.value = segregated.value.filter((s) => s !== index);
     }
-    const targetValue = restoring ? target.value : 0;
-    function updateValue(value) {
-        mutableSet.value = mutableSet.value.map((ds, i) =>
-            index === i ? { ...ds, value } : ds,
-        );
+    // The first series to be shown is the whole donut: nothing to grow
+    if (canAnimateToggles() && visibleCount > 0) {
+        startToggles([index], { show });
+        return;
     }
-    function finish() {
-        if (!restoring) segregated.value.push(index);
-        updateValue(targetValue);
-        emitSelectLegend();
-    }
-
-    if (
-        FINAL_CONFIG.value.serieToggleAnimation.show &&
-        FINAL_CONFIG.value.type === 'classic'
-    ) {
-        pendingLegendToggle = {
-            sourceIndex: target.sourceIndex,
-            hidden: !restoring,
-        };
-        animatingIndex.value = index;
-        animateValue({
-            from: source.value,
-            to: targetValue,
-            duration: FINAL_CONFIG.value.serieToggleAnimation.durationMs,
-            onUpdate: (value) => {
-                updateValue(value);
-                resizeAndReflow();
-            },
-            onDone: () => {
-                finish();
-                pendingLegendToggle = null;
-                if (!restoring) resizeAndReflow();
-                animatingIndex.value = null;
-            },
-        });
-    } else {
-        finish();
-        if (restoring) resizeAndReflow();
-    }
+    toggleAnimations.delete(index);
+    syncAnimatingIndexes();
+    if (!show) segregated.value.push(index);
+    updateValues(
+        new Map([[index, show ? immutableSet.value[index].value : 0]]),
+    );
+    emitSelectLegend();
+    if (show) resizeAndReflow();
 }
 
 function validSeriesToToggle(name) {
@@ -875,7 +926,7 @@ function validSeriesToToggle(name) {
 function showSeries(name) {
     const dp = validSeriesToToggle(name);
     if (dp === null) return;
-    if (segregated.value.includes(dp.seriesIndex)) {
+    if (isSerieHidden(dp.seriesIndex)) {
         segregate(dp.seriesIndex);
     }
 }
@@ -890,7 +941,7 @@ function showSeries(name) {
 function hideSeries(name) {
     const dp = validSeriesToToggle(name);
     if (dp === null) return;
-    if (!segregated.value.includes(dp.seriesIndex)) {
+    if (!isSerieHidden(dp.seriesIndex)) {
         segregate(dp.seriesIndex);
     }
 }
@@ -983,7 +1034,7 @@ const legendSet = computed(() => {
             return {
                 ...el,
                 opacity: segregated.value.includes(i) ? 0.5 : 1,
-                segregate: () => !isAnimating.value && segregate(i),
+                segregate: () => segregate(i),
                 isSegregated: segregated.value.includes(i),
                 display: `${el.name}${cfgChart.value.legend.showPercentage || cfgChart.value.legend.showValue ? ': ' : ''}${display}`,
             };
@@ -1132,13 +1183,16 @@ function isArcBigEnough(arc) {
     return arc.proportion * 100 > cfgLabels.value.dataLabels.hideUnderValue;
 }
 
-function isSmallArc(arc, seriesIndex) {
+// Share among the visible series, without the ghost of the start animation
+function getVisiblePercentage(arc) {
+    const sum = sumValues(noGhostDonut.value);
+    return sum > 0 ? (arc.value / sum) * 100 : 0;
+}
+
+function isSmallArc(arc) {
     const minimumVisible = cfgLabels.value.dataLabels.hideUnderValue;
     const threshold = cfgLabels.value.dataLabels.smallArcClusterThreshold;
-
-    const baseProportion =
-        baseProportions.value[seriesIndex] ?? arc.proportion ?? 0;
-    const percentage = baseProportion * 100;
+    const percentage = getVisiblePercentage(arc);
 
     return percentage > minimumVisible && percentage <= threshold;
 }
@@ -1153,7 +1207,7 @@ const { smallArcLayoutsClassic } = useSmallArcLayoutsClassic({
     findArcMidpoint,
     calcMarkerOffsetX,
     calcMarkerOffsetY,
-    animatingIndex,
+    animatingIndexes,
     segregated,
     isSmallArc,
 });
@@ -1180,14 +1234,6 @@ function sumValues(source) {
 
 const total = computed(() => {
     return sumValues(donutSet.value);
-});
-
-const baseProportions = computed(() => {
-    const sum = sumValues(immutableSet.value);
-    if (sum <= 0) {
-        return [];
-    }
-    return immutableSet.value.map((ds) => ds.value / sum);
 });
 
 const average = computed(() => {
@@ -1414,15 +1460,43 @@ function getBlurFilter(index) {
     }
 }
 
+/**
+ * While other series are toggled, an arc can cross the small arc threshold: its
+ * label then moves between the aligned labels and its arc. It fades out before
+ * the move, and back in after it.
+ */
+function getRelocationOpacity(arc) {
+    const threshold = cfgLabels.value.dataLabels.smallArcClusterThreshold;
+    const rest = sumValues(
+        noGhostDonut.value.filter(
+            ({ seriesIndex }) => !animatingIndexes.value.has(seriesIndex),
+        ),
+    );
+    const toggled = [...animatingIndexes.value].reduce(
+        (sum, index) => sum + (immutableSet.value[index]?.value ?? 0),
+        0,
+    );
+    // Shares of the arc with all the toggled series shown, then hidden
+    const lowest = (arc.value / (rest + toggled)) * 100;
+    const highest = (arc.value / rest) * 100;
+    if (!(lowest <= threshold && highest > threshold)) return 1;
+
+    const percentage = getVisiblePercentage(arc);
+    const opacity =
+        percentage > threshold
+            ? (percentage - threshold) / (highest - threshold)
+            : (threshold - percentage) / (threshold - lowest || 1);
+    return Math.max(0, Math.min(1, opacity));
+}
+
 function getLabelOpacity(arc) {
     // No label fading if nothing is animating
-    if (!isAnimating.value || animatingIndex.value === null) {
+    if (!isAnimating.value) {
         return 1;
     }
 
-    // Only fade the arc that is currently being toggled
-    if (arc.seriesIndex !== animatingIndex.value) {
-        return 1;
+    if (!animatingIndexes.value.has(arc.seriesIndex)) {
+        return getRelocationOpacity(arc);
     }
 
     const percentage = (arc.proportion ?? 0) * 100;
@@ -1822,14 +1896,22 @@ const a11yTable = computed(() => {
     return { headers, rows };
 });
 
+// Never export a running legend animation
+const settledExports = {
+    pdf: afterSettling(finishToggles, generatePdf),
+    callback: afterSettling(finishToggles, () => {}),
+    image: afterSettling(finishToggles, onGenerateImage),
+    svg: afterSettling(finishToggles, generateSvg),
+};
+
 defineExpose({
     autoSize,
     getData,
-    getImage,
-    generatePdf,
+    getImage: afterSettling(finishToggles, getImage),
+    generatePdf: settledExports.pdf,
     generateCsv,
-    generateImage,
-    generateSvg,
+    generateImage: afterSettling(finishToggles, generateImage),
+    generateSvg: settledExports.svg,
     hideSeries,
     showSeries,
     toggleTable,
@@ -1949,10 +2031,11 @@ defineExpose({
             :tableDialog="FINAL_CONFIG.table.useDialog"
             :isCursorPointer="isCursorPointer"
             @toggleFullscreen="toggleFullscreen"
-            @generatePdf="generatePdf"
+            @beforeCapture="settledExports.callback"
+            @generatePdf="settledExports.pdf"
             @generateCsv="generateCsv"
-            @generateImage="onGenerateImage"
-            @generateSvg="generateSvg"
+            @generateImage="settledExports.image"
+            @generateSvg="settledExports.svg"
             @toggleTable="toggleTable"
             @toggleLabels="toggleLabels"
             @toggleTooltip="toggleTooltip"
@@ -2167,6 +2250,7 @@ defineExpose({
                                         cfgLayout.curvedMarkers,
                                     )
                                 "
+                                :opacity="getLabelOpacity(arc)"
                                 :stroke="arc.color"
                                 stroke-width="1"
                                 stroke-linecap="round"

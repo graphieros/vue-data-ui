@@ -228,7 +228,8 @@ test('donut hide/restore and show-all preserve original values', async () => {
             for (let i = 0; frames.size && i < 300; i++) {
                 const callbacks = [...frames.values()];
                 frames.clear();
-                callbacks.forEach((callback) => callback());
+                const now = performance.now() + (i + 1) * 16;
+                callbacks.forEach((callback) => callback(now));
             }
             expect(state.isSegregatingDonut).toBe(false);
         }
@@ -241,6 +242,7 @@ test('donut hide/restore and show-all preserve original values', async () => {
         state.segregateDonut(state.donut.legend[0], state.donut.dataset);
         finishAnimation();
         state.toggleLegend();
+        finishAnimation();
         expect(state.donut.legend.map((d) => d.value)).toEqual([10, 0, 20]);
         expect(state.donut.dataset).toHaveLength(3);
     } finally {
