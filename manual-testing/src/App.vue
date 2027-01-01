@@ -63,6 +63,7 @@ const components = [
     { name: 'ArenaVueUiThermometer', icon: 'chartThermometer' },
     { name: 'ArenaVueUiTimer', icon: 'lap' },
     { name: 'ArenaVueUiTiremarks', icon: 'chartTiremarks' },
+    { name: 'ArenaVueUiSunburst', icon: 'chartSunburst' },
     { name: 'ArenaVueUiTreemap', icon: 'chartTreemap' },
     { name: 'ArenaVueUiWaffle', icon: 'chartWaffle' },
     { name: 'ArenaVueUiWheel', icon: 'chartWheel' },

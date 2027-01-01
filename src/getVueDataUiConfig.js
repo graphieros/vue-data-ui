@@ -63,6 +63,7 @@ const availableComponents = [
     'vue_ui_thermometer',
     'vue_ui_timer',
     'vue_ui_tiremarks',
+    'vue_ui_sunburst',
     'vue_ui_treemap',
     'vue_ui_vertical_bar',
     'vue_ui_waffle',

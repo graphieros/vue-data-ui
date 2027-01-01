@@ -80,6 +80,7 @@ const icons = ref([
     'arrowLeft',
     'chartCluster',
     'chartGraph',
+    'chartSunburst',
     'chartSparkline',
     'legend',
     'csv',

@@ -171,6 +171,7 @@ const props = defineProps({
 
 const emit = defineEmits([
     'analyze',
+    'beforeCapture',
     'generatePdf',
     'generateCsv',
     'generateImage',
@@ -214,6 +215,8 @@ async function captureExportCallback(format) {
 
 async function generatePdf() {
     if (props.callbacks.pdf) {
+        // Lets the chart end its animations
+        emit('beforeCapture');
         await captureExportCallback('pdf');
     } else {
         emit('generatePdf');
