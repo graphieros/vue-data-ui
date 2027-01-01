@@ -1,12 +1,34 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vueDevTools from 'vite-plugin-vue-devtools';
 
+// Changes with each build of the library: its entry holds the names of its chunks.
+const libraryHash = createHash('sha256')
+    .update(
+        readFileSync(
+            new URL(
+                './node_modules/vue-data-ui/dist/vue-data-ui.js',
+                import.meta.url,
+            ),
+        ),
+    )
+    .digest('hex')
+    .slice(0, 8);
+
 // https://vite.dev/config/
 export default defineConfig({
-    plugins: [vue(), vueDevTools()],
+    plugins: [
+        vue(),
+        vueDevTools(),
+        // Plugin names are part of the version (?v=) Vite gives to dependencies.
+        // Without this, a rebuilt library keeps its version, and browsers reuse
+        // the entry they have cached, which asks for deleted chunks.
+        { name: `vue-data-ui-build-${libraryHash}` },
+    ],
     // Serve the local library directly so rebuilds cannot reuse an old prebundle.
     optimizeDeps: {
         exclude: [
@@ -68,6 +90,7 @@ export default defineConfig({
             'vue-data-ui/vue-ui-table-sparkline',
             'vue-data-ui/vue-ui-thermometer',
             'vue-data-ui/vue-ui-tiremarks',
+            'vue-data-ui/vue-ui-sunburst',
             'vue-data-ui/vue-ui-treemap',
             'vue-data-ui/vue-ui-waffle',
             'vue-data-ui/vue-ui-wheel',
@@ -78,6 +101,9 @@ export default defineConfig({
         ],
     },
     server: {
+        // By default, browsers keep dependencies for a year: a library rebuilt
+        // while the server runs would not be seen.
+        headers: { 'Cache-Control': 'no-cache' },
         proxy: {
             '/api': {
                 target: 'http://127.0.0.1:3030',
